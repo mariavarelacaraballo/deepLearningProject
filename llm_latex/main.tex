@@ -1,0 +1,262 @@
+% =====================================================================
+%  II  Fine-tuned small language model (LLM) -- individual part (María)
+%  Same layout as Racha's "Rapport_transformer_anglais" (I Transformer).
+%  Compile: pdflatex main && bibtex main && pdflatex main && pdflatex main
+%  Huecos por rellenar: \TODO (Tabla 4: 2 épocas y rango 64).
+% =====================================================================
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[top=1.3cm,bottom=1.5cm,left=1.45cm,right=1.45cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,fit,arrows.meta}
+\usepackage[font=small,labelsep=endash,skip=2pt]{caption}
+\usepackage{titlesec}
+\usepackage{microtype}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\titleformat{\section}{\large\bfseries}{\makebox[2.2em][l]{\thesection}}{0pt}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\makebox[2.2em][l]{\thesubsection}}{0pt}{}
+\titlespacing*{\section}{0pt}{7pt}{2pt}
+\titlespacing*{\subsection}{0pt}{5pt}{1pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{2.5pt}
+\setlength{\textfloatsep}{6pt}
+\setlength{\intextsep}{5pt}
+\pagestyle{plain}
+
+\newcommand{\km}{\,\text{km}}
+\newcommand{\test}[1]{\emph{We will now test #1}}
+\newcommand{\TODO}{\textcolor{red}{\emph{pending}}}
+
+\begin{document}
+
+{\LARGE\bfseries \makebox[1.5em][l]{II}Fine-tuned small language model (LLM)\par}
+\vspace{3pt}
+
+% ---------------------------------------------------------------------
+\section{From TLEs to text: the prompt}
+The pairs and the target are the same as for the Transformer: the model predicts the SGP4 error in (R, T, N), which is then subtracted,
+\begin{equation}
+  \varepsilon = \mathbf r_{\mathrm{SGP4}}(\mathrm{TLE}_i \to t_j) - \mathbf r(\mathrm{TLE}_j), \qquad \hat{\mathbf r} = \mathbf r_{\mathrm{SGP4}} - \hat\varepsilon .
+\end{equation}
+What changes is the interface: a language model reads and writes \emph{text}. Each pair becomes a prompt that describes the object and its recent SGP4 errors, and the model completes it with the error written as numbers. Final version (v5), shortened:
+
+\begin{center}
+\fcolorbox{gray!60}{gray!7}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\footnotesize\ttfamily\raggedright
+Object 39195 (SL-27 R/B), altitude 402 km, B*=4.06e-04, 15.6531 rev/day. Recent SGP4 residuals R,T,N in m (time relative to anchor TLE): -95h: 80,999,-126 | \dots{} | +0h: 137,-2016,-111. Typical along-track residual of this object S = 1442 m. Along-track residuals T in units of S of the last 40 TLEs, oldest to newest: 1.0 0.4 -2.7 \dots{} 0.4 -1.4. Horizon: 1.98 days. Predicted SGP4 error R in m, T in units of S, N in m:\textbf{\ 265,-8.8,-285}}}
+\end{center}
+Only TLEs published up to $t_i$ appear in the prompt. The answer is read with a regular expression and T is multiplied back by the object's scale $S$; an answer that cannot be read becomes 0, that is, SGP4 alone. A prompt is about 360 tokens long (178 in v1).
+
+% ---------------------------------------------------------------------
+\section{Model and fine-tuning}
+We use Qwen2.5-0.5B~\cite{qwen2024}, a pre-trained decoder-only Transformer (494\,M parameters, 24 layers, 14 attention heads, causal mask: each token only sees the previous ones). Its tokenizer splits numbers \emph{digit by digit} (``$-2016$'' $\to$ \texttt{-}, \texttt{2}, \texttt{0}, \texttt{1}, \texttt{6}), so the model writes an error one digit at a time. Rather than updating all weights, we use LoRA~\cite{hu2022lora}: every attention and feed-forward projection $W$ is frozen and a low-rank update is learned,
+\begin{equation}
+  W' = W + \tfrac{\alpha}{r}\, B A, \qquad A \in \mathbb R^{r\times d},\; B \in \mathbb R^{d\times r},\; r = 16,\; \alpha = 32,
+\end{equation}
+which trains 8.8\,M parameters (1.75\,\%). $B$ starts at zero, so before training the model is exactly the pre-trained Qwen. The loss is the cross-entropy on the answer tokens only (prompt tokens are masked), so the model learns to write the answer, not to repeat the prompt:
+\begin{equation}
+  L = -\sum_{k \in \text{answer}} \log p_\theta\!\left(y_k \mid \text{prompt},\, y_{<k}\right).
+\end{equation}
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[font=\scriptsize, node distance=2.2mm,
+  b/.style={draw, align=center, inner sep=2.5pt, minimum height=8mm},
+  f/.style={b, fill=blue!6},
+  a/.style={-{Stealth[length=1.6mm]}}]
+\node[b] (p) {Prompt (text)\\\emph{object, history, horizon}};
+\node[b, right=of p] (t) {Tokenizer\\\emph{1 digit = 1 token}};
+\node[f, right=5mm of t, yshift=4.6mm] (att) {Causal attention, 14 heads\\\emph{frozen $W$ + LoRA $BA$}};
+\node[f, below=1.2mm of att] (ff) {Feed-forward\\\emph{frozen $W$ + LoRA $BA$}};
+\node[draw, dashed, inner sep=2.5pt, fit=(att)(ff), label={[font=\scriptsize\itshape]above right:$\times$ 24}] (blk) {};
+\node[b, right=5mm of blk] (sm) {Next-token softmax\\\emph{greedy, $\le$ 24 tokens}};
+\node[b, right=of sm] (o) {``265,-8.8,-285''\\\emph{parse, T $\times\, S$}};
+\node[b, right=of o] (e) {$\hat\varepsilon$ (R, T, N) in km\\\emph{$\hat{\mathbf r} = \mathbf r_{\mathrm{SGP4}} - \hat\varepsilon$}};
+\draw[a] (p) -- (t); \draw[a] (t) -- (blk); \draw[a] (blk) -- (sm); \draw[a] (sm) -- (o); \draw[a] (o) -- (e);
+\end{tikzpicture}
+\caption{The LLM pipeline (494\,M parameters, 8.8\,M trained; blue: frozen pre-trained weights with LoRA).}
+\label{fig:pipe}
+\end{figure}
+
+\subsection{Is fine-tuning needed?}
+\test{the same Qwen without any training (zero-shot).} This test was motivated by the fact that large language models can forecast numeric series zero-shot~\cite{gruver2023}. Here it fails: 97\,\% of the answers cannot be read, so the result is SGP4 itself. After one epoch of fine-tuning, no answer is unreadable and the cross-track error is halved (Table~\ref{tab:format}).
+
+% ---------------------------------------------------------------------
+\section{Format of the answer}
+\test{two ways of writing the target: the error in whole metres (v1) or the error divided by $\Delta t^2$ (v2).} This test was motivated by the fact that the along-track error grows like $\Delta t^2$, so in metres the model must also guess \emph{how many digits} to write; divided by $\Delta t^2$, every horizon gives numbers of similar size. It brings no gain (Table~\ref{tab:format}): the prediction of T collapses towards a typical value. The cross-entropy treats a wrong first digit (thousands of metres) like a wrong last digit: the model learns \emph{digits}, not kilometres. Two trainings of the same v2 differ by 1.2\km{}, a first sign of run-to-run noise.
+
+\begin{table}[h]
+\begin{minipage}[t]{0.47\linewidth}
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Fine-tuning and answer format (test, km).}
+\label{tab:format}
+\begin{tabular}{lccc}
+\toprule
+Model & 3D RMSE & N & Unreadable \\
+\midrule
+SGP4 alone & 62.52 & 0.37 & -- \\
+Zero-shot Qwen & 62.50 & -- & 97\,\% \\
+v1, metres & \textbf{62.14} & 0.20 & 0\,\% \\
+v2, $\div\,\Delta t^2$ (2 trainings) & 62.47 / 63.70 & 0.19 / 0.20 & 0\,\% \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.5\linewidth}
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Information in the prompt (test 3D RMSE, km).}
+\label{tab:info}
+\begin{tabular}{lccc}
+\toprule
+Version & All & w/o 56755 & Val.\ loss \\
+\midrule
+v1, 5 TLEs & 62.14 & -- & 1.59 \\
+v3, + decay slope (7 days) & 63.07 & 39.89 & -- \\
+v4, + 40-TLE history & 60.31 & 37.54 & -- \\
+v5, + T in units of $S$ (seed 1) & \textbf{59.11} & \textbf{37.40} & 1.37 \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\end{table}
+
+% ---------------------------------------------------------------------
+\section{Information in the prompt}
+\subsection{Observed decay}
+\test{adding the slope of the mean motion over the last 7 days (v3).} This test was motivated by the fact that a satellite that falls faster gains revolutions per day, which reveals extra drag. It does not help (63.07\km{}). A gradient-boosting regressor given the same information as the 5-TLE prompt reaches 60.2\km{}: with 5 TLEs, the limit is the input, not the language model.
+
+\subsection{History length}
+\test{a history of 40 TLEs instead of 5 (v4).} This test was motivated by the Transformer study: 40 days cover the Sun's 27-day rotation, which modulates drag. The along-track residuals of the last 40 TLEs are added to the prompt. It is the first version that improves T: 60.31\km{} ($-3.5\,\%$), and 37.54\km{} without the re-entering object 56755 (Table~\ref{tab:info}).
+
+\subsection{Per-object scale}
+\test{writing the along-track numbers in units of the object's scale $S$ (v5).} This test was motivated by the fact that a low object has errors 100 times larger than a high one, so in metres the same pattern is written with very different digits. With $S$, as in the Transformer, the validation loss drops from 1.59 (v1) to 1.37 and the first training reaches 59.11\km{} ($-5.4\,\%$).
+
+% ---------------------------------------------------------------------
+\section{Training choices}
+\subsection{Random seed}
+\test{the same v5 trained with three random seeds.} This test was motivated by the fact that the LoRA initialisation and the order of the examples are random, and the differences between versions were small. The three trainings reach the same validation loss but differ by 2.7\km{} on the test (Table~\ref{tab:seeds}): 59.11 was a lucky seed. We report v5 as the mean, $\mathbf{60.85 \pm 1.51}$\textbf{\km{}} ($-2.7\,\%$). Averaging the answers of two trainings (ensemble) gives 61.22\km{}, no better than the mean.
+
+\subsection{Learning rate, epochs and LoRA rank}
+\test{one hyperparameter at a time on v5, with a fixed seed (seed 2):} learning rates $10^{-4}$ and $5\cdot10^{-4}$, two epochs, and rank 64. This test was motivated by the fact that the defaults ($2\cdot10^{-4}$, rank 16, one epoch) are the usual LoRA values and had never been checked. Since the seed alone moves the test by up to 2.7\km{}, the choice is made on the validation loss only. The learning rate changes it by less than the spread between two seeds (0.007), so we keep $2\cdot10^{-4}$ (Table~\ref{tab:hp}).
+
+\begin{table}[h]
+\begin{minipage}[t]{0.5\linewidth}
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{v5 trained with three seeds (test, km).}
+\label{tab:seeds}
+\begin{tabular}{lcccc}
+\toprule
+Training & Val.\ loss & 3D & w/o 56755 & 7 days \\
+\midrule
+SGP4 alone & -- & 62.52 & 38.73 & 130.2 \\
+Seed 1 & 1.37 & 59.11 & 37.40 & 117.3 \\
+Seed 2 & 1.378 & 61.81 & 38.16 & 129.1 \\
+Seed 3 & 1.371 & 61.63 & 38.19 & 126.6 \\
+\textbf{Mean $\pm$ std} & -- & \textbf{60.85 $\pm$ 1.51} & 37.92 & 124.3 \\
+Ensemble seeds 2 + 3 & -- & 61.22 & 37.63 & -- \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.47\linewidth}
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{One hyperparameter at a time (v5, seed 2).}
+\label{tab:hp}
+\begin{tabular}{lccc}
+\toprule
+Setting & Val.\ loss & 3D & w/o 56755 \\
+\midrule
+Default (lr $2\cdot10^{-4}$, $r$ 16, 1 ep.) & 1.378 & 61.81 & 38.16 \\
+lr $10^{-4}$ & 1.377 & 60.90 & 37.79 \\
+lr $5\cdot10^{-4}$ & 1.369 & 62.12 & 38.00 \\
+2 epochs & \TODO & \TODO & \TODO \\
+Rank 64 & \TODO & \TODO & \TODO \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\end{table}
+
+\subsection{Decoding}
+\test{sampling five answers and keeping their median instead of the most likely answer (greedy).} This test was motivated by the fact that the median of several samples is usually more robust. It is worse (65.43\km{} for v5; the mean of the samples gives 70.6\km{} in v2): one wild sampled digit, multiplied back to km, dominates. We keep greedy decoding. The samples are, however, useful for their \emph{spread}.
+
+% ---------------------------------------------------------------------
+\section{Uncertainty: the model knows when to doubt}
+\test{whether the spread of five sampled answers tells when SGP4 is about to fail.} This test was motivated by the fact that a model that is unsure of the digits should give a different answer each time. The standard deviation of the five along-track answers ranks the \emph{real} SGP4 along-track error, which the model never sees, with a Spearman correlation of \textbf{0.80} (v2), 0.81 (v3) and 0.82 (v5), in three independent trainings; the horizon alone gives 0.49, and within each horizon it stays at 0.61--0.82. Keeping the most confident half of the cases, SGP4's along-track RMSE on them is 5.0\km{} (Table~\ref{tab:unc}, Figure~\ref{fig:unc}).
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.74\linewidth]{figures/duda_vs_error.png}
+\caption{Left: LLM uncertainty (std of five sampled along-track answers) against the real SGP4 along-track error, test set. Right: SGP4 along-track RMSE on the cases kept, keeping the most confident ones, the shortest horizons or a random subset.}
+\label{fig:unc}
+\end{figure}
+
+\begin{table}[h]
+\begin{minipage}[t]{0.44\linewidth}
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Real SGP4 along-track error by LLM confidence (v2, test, km).}
+\label{tab:unc}
+\begin{tabular}{lc}
+\toprule
+Cases kept & T error \\
+\midrule
+25\,\% most confident (mean) & 1.0 \\
+25\,\% least confident (mean) & 72.5 \\
+50\,\% most confident (RMSE) & \textbf{5.0} \\
+50\,\% shortest horizons (RMSE) & 19.6 \\
+Random half (RMSE) & 64.6 \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.53\linewidth}
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Configuration of the final LLM (v5).}
+\label{tab:conf}
+\begin{tabular}{ll}
+\toprule
+Element & Choice \\
+\midrule
+Model & Qwen2.5-0.5B, frozen \\
+Input & prompt, 40 TLEs, T in units of $S$ \\
+Output & text ``R,T,N'', greedy, parsed \\
+Adaptation & LoRA $r$ 16, $\alpha$ 32, dropout 0.05 \\
+Loss & cross-entropy on the answer tokens \\
+Optimisation & AdamW, lr $2\cdot10^{-4}$, cosine, 5\,\% warm-up \\
+Batch, precision & $4 \times 4$ accumulation $= 16$, fp16 autocast \\
+Data & 20 objects, training block, 1 epoch \\
+Selection & val.\ loss every 250 steps, best kept \\
+Hardware & Kaggle T4, $\approx$ 48 min per training \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\end{table}
+
+% ---------------------------------------------------------------------
+\section{Results and final LLM}
+Table~\ref{tab:final} gives the final result on the test period. The LLM halves the cross-track error, slightly reduces the radial one, and its gain grows with the horizon, but the along-track drift of fast-decaying objects stays hard: the re-entering object 56755 alone carries 63\,\% of the squared error. With the same training data and the same 40-TLE information, the Transformer trained from scratch reaches 48.5\km{}: the gap comes from the objective (digits versus kilometres), not from the inputs. The distinctive contribution of the LLM is its confidence score (Section~6).
+
+\begin{table}[h]
+\centering\small
+\caption{Final test result, 20 objects (RMSE, km).}
+\label{tab:final}
+\begin{tabular}{lccc}
+\toprule
+ & SGP4 & LLM v5 (3 seeds) & LLM v5, ensemble of 2 \\
+\midrule
+Radial (R) & 2.10 & 1.96--1.98 & 1.97 \\
+Cross-track (N) & 0.37 & 0.19 & 0.18 \\
+3D, 20 objects & 62.52 & \textbf{60.85 $\pm$ 1.51} & 61.22 \\
+3D without 56755 & 38.73 & 37.40--38.19 & 37.63 \\
+3D at 7 days & 130.2 & 117.3--129.1 & -- \\
+Gain (3D) & -- & $-2.7\,\%$ & $-2.1\,\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\small
+\bibliographystyle{unsrt}
+\bibliography{refs}
+
+\end{document}
