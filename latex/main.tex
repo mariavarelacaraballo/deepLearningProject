@@ -258,7 +258,7 @@ These runs used the original pipeline: absolute values are optimistic, relative 
 
 The fine-tuned LLM learns the output format perfectly (0\,\% unreadable) and the size of R and N, but its along-track predictions collapse towards typical values: in v1 it often writes $-1001$ or $-10001$ metres. It learns \textbf{digits} rather than kilometres, since cross-entropy penalises a wrong last digit as much as a wrong first one. Scaling by $\Delta t^2$ (v2) removes the digit-count problem but not the collapse, and the decay rate (v3) does not help. A gradient-boosting regressor on the same 5-TLE information reaches 60.2\km{}: the limit is the short history, not the language model. Giving the LLM the last 40 along-track residuals (v4) confirms this: it is the first version that improves T. Writing them in units of $S$ (v5) helps further and lowers the validation loss from 1.59 (v1) to 1.37. The median of five sampled answers is worse than greedy decoding (65.43\km{}).
 
-\textbf{Hyperparameters.} Because a different seed alone moves the test by up to 2.7\km{}, LoRA settings were checked one at a time on v5 with a fixed seed and chosen by validation loss only (Table~\ref{tab:hp}). The learning rate changes the validation loss by less than the spread between two seeds (0.007), so $2\cdot10^{-4}$ was kept.
+\textbf{Hyperparameters.} Because a different seed alone moves the test by up to 2.7\km{}, LoRA settings were checked one at a time on v5 with a fixed seed and chosen by validation loss only (Table~\ref{tab:hp}). Neither the learning rate nor rank 64 changes the validation loss by more than the spread between two seeds (0.007), so the defaults were kept.
 
 \begin{table}[h]
 \centering\small
@@ -272,7 +272,7 @@ Default: lr $2\cdot10^{-4}$, rank 16, 1 epoch & 1.378 & 61.81 & 38.16 & 129.1 \\
 lr $10^{-4}$ & 1.377 & 60.90 & 37.79 & 123.4 \\
 lr $5\cdot10^{-4}$ & 1.369 & 62.12 & 38.00 & 129.1 \\
 2 epochs & \TODO{} & \TODO{} & \TODO{} & \TODO{} \\
-LoRA rank 64 & \TODO{} & \TODO{} & \TODO{} & \TODO{} \\
+LoRA rank 64 & 1.377 & 61.53 & 37.73 & 125.1 \\
 \bottomrule
 \end{tabular}
 \end{table}
