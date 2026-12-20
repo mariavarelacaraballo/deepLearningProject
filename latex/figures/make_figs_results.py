@@ -46,17 +46,18 @@ for kind, r in rows:
         ax.errorbar(v, y, xerr=sd, color="black", capsize=3, lw=1.2)
         ax.scatter(pts, [y] * len(pts), s=14, color="white", edgecolor="black", zorder=3)
         txt = f"{v:.2f} ± {sd:.2f}"
-    ax.text(v + 0.8 if v < SGP4 - 5 else max(v + (2.6 if pts else 0.8), 63.4), y, f"{txt}   ({note})", va="center", fontsize=8)
+    ax.text(max(v + (2.6 if pts else 0.8), SGP4 + 1.2), y, f"{txt}   ({note})", va="center", fontsize=8.5)
     yt.append(y)
     yl.append(lab)
     y += 1
 ax.axvline(SGP4, color=COL["ref"], ls=":", lw=1.5)
-ax.text(SGP4 + 0.5, y - 0.35, "SGP4 alone 62.5", ha="left", fontsize=8, color=COL["ref"])
+ax.text(SGP4, y - 0.15, "SGP4 alone: 62.5", ha="center", va="top", fontsize=8.5, color=COL["ref"], bbox=dict(facecolor="white", edgecolor="none", pad=1.5))
 ax.set_yticks(yt)
 ax.set_yticklabels(yl, fontsize=9)
-ax.invert_yaxis()
+ax.tick_params(axis="x", labelsize=9)
+ax.set_ylim(y + 0.45, -0.9)
 ax.set_xlim(30, 100)
-ax.set_xlabel("Test 3D RMSE (km), 20 common objects — lower is better")
+ax.set_xlabel("Test 3D RMSE (km), 20 common objects — lower is better", fontsize=9)
 ax.text(30.5, -0.55, "Same training data: 20 objects, training block only",
         fontsize=8.5, weight="bold", va="bottom")
 ax.text(30.5, len(FAIR) + 0.05, "Other settings (not like-for-like)",
@@ -64,7 +65,8 @@ ax.text(30.5, len(FAIR) + 0.05, "Other settings (not like-for-like)",
 for s in ("top", "right"):
     ax.spines[s].set_visible(False)
 fig.tight_layout()
-fig.savefig("fig_fair.png", dpi=200)
+fig.savefig("fig_fair.png", dpi=300)
+fig.savefig("fig_fair.pdf")
 plt.close(fig)
 
 # ------------------------------------------------------------------ fig_hparams
