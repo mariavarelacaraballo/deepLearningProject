@@ -10,7 +10,7 @@
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
-\usepackage[top=1.3cm,bottom=1.5cm,left=1.45cm,right=1.45cm]{geometry}
+\usepackage[top=1.1cm,bottom=1.3cm,left=1.2cm,right=1.2cm]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
 \usepackage{booktabs}
@@ -92,7 +92,7 @@ Figure~\ref{fig:fair} and Table~\ref{tab:main} put the three families side by si
 
 \begin{figure}[h]
 \centering
-\includegraphics[width=0.8\linewidth]{figures/fig_fair.png}
+\includegraphics[width=0.7\linewidth]{figures/fig_fair.png}
 \caption{Test 3D RMSE on the 20 common objects. Top: same training data (error bar: standard deviation over three LLM seeds; dots: single runs). Bottom, faded: other training settings, not like-for-like. Dotted line: SGP4 alone. Green: Transformer; blue: LLM; orange: Chronos.}
 \label{fig:fair}
 \end{figure}
@@ -162,7 +162,7 @@ Both pre-trained models halve the cross-track error (N 0.37 $\to$ 0.18--0.20\km{
 With identical training data, a small Transformer trained from scratch on the last 40 TLEs reduces the SGP4 error by 22\,\% on the 20 common objects (48.5 against 62.5\km{}); with more and more recent data it reaches 30\,\% (43.9\km{}), and 18\,\% on 270 objects, with gains that grow with the horizon. A fine-tuned 0.5\,B language model given the same information stays close to SGP4 ($60.9 \pm 1.5$\km{}), and Chronos zero-shot does not beat it (63.2\km{}), but the LLM's sampling spread reliably flags the cases where SGP4 will fail. For this problem, inputs and an objective chosen for the physics matter more than model size or pre-training. Next steps: several years of data, training the LLM on 270 objects and recent weeks, a loss that rewards closeness in kilometres, and combining the Transformer's prediction with the LLM's confidence score.
 
 \small
-\bibliographystyle{unsrt}
-\bibliography{refs}
+{\footnotesize\setlength{\itemsep}{0pt}\let\oldthebib\thebibliography\renewcommand{\thebibliography}[1]{\oldthebib{#1}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}\bibliographystyle{unsrt}
+\bibliography{refs}}
 
 \end{document}
