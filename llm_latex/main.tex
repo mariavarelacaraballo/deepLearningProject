@@ -2,7 +2,6 @@
 %  III  Fine-tuned small language model (LLM) -- individual part (María)
 %  Same layout as Racha's "Rapport_transformer_anglais" (I Transformer).
 %  Compile: pdflatex main && bibtex main && pdflatex main && pdflatex main
-%  Huecos por rellenar: \TODO (Tabla 4: 2 épocas y rango 64).
 % =====================================================================
 \documentclass[10pt,a4paper]{article}
 \usepackage[utf8]{inputenc}
@@ -138,7 +137,7 @@ v5, + T in units of $S$ (seed 1) & \textbf{59.11} & \textbf{37.40} & 1.37 \\
 \test{the same v5 trained with three random seeds.} This test was motivated by the fact that LoRA initialisation and example order are random. The three trainings reach the same validation loss but differ by 2.7\km{} on the test (Table~\ref{tab:seeds}): 59.11 was a lucky seed. We report v5 as the mean, $\mathbf{60.85 \pm 1.51}$\textbf{\km{}} ($-2.7\,\%$). Averaging the answers of two trainings (ensemble) gives 61.22\km{}, no better than the mean.
 
 \subsection{Learning rate, epochs and LoRA rank}
-\test{one hyperparameter at a time on v5, with a fixed seed (seed 2):} learning rates $10^{-4}$ and $5\cdot10^{-4}$, two epochs, and rank 64. This test was motivated by the fact that the usual LoRA defaults had never been checked. Since the seed alone moves the test by 2.7\km{}, we choose on the validation loss only. Neither the learning rate nor a 4$\times$ larger rank (64) changes it by more than the spread between two seeds (0.007), so we keep the defaults (Table~\ref{tab:hp}).
+\test{one hyperparameter at a time on v5, with a fixed seed (seed 2):} learning rates $10^{-4}$ and $5\cdot10^{-4}$, two epochs, and rank 64. This test was motivated by the fact that the usual LoRA defaults had never been checked. Since the seed alone moves the test by 2.7\km{}, we choose on the validation loss only. Neither the learning rate nor a 4$\times$ larger rank (64) changes it by more than the spread between two seeds (0.007). With two epochs the validation loss rises to 1.46 in epoch 2 (overfitting). We keep the defaults (Table~\ref{tab:hp}).
 
 \begin{table}[h]
 \begin{minipage}[t]{0.5\linewidth}
@@ -169,7 +168,7 @@ Setting & Val.\ loss & 3D & w/o 56755 \\
 Default (lr $2\cdot10^{-4}$, $r$ 16, 1 ep.) & 1.378 & 61.81 & 38.16 \\
 lr $10^{-4}$ & 1.377 & 60.90 & 37.79 \\
 lr $5\cdot10^{-4}$ & 1.369 & 62.12 & 38.00 \\
-2 epochs & \TODO & \TODO & \TODO \\
+2 epochs & 1.381 & 60.64 & 37.33 \\
 Rank 64 & 1.377 & 61.53 & 37.73 \\
 \bottomrule
 \end{tabular}

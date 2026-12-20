@@ -74,7 +74,7 @@ HPARAMS = [
     ("lr 1e-4", 1.377, 60.90),
     ("lr 2e-4\n(default)", 1.378, 61.81),
     ("lr 5e-4", 1.369, 62.12),
-    ("2 epochs", None, None),   # <-- rellenar con llm_v5_epocas_kaggle
+    ("2 epochs", 1.381, 60.64),
     ("rank 64", 1.377, 61.53),
 ]
 SEED_BAND = (1.371, 1.378)  # val loss de las semillas 2 y 3 con la config por defecto
