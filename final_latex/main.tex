@@ -13,7 +13,6 @@
 \usepackage[top=1.3cm,bottom=1.5cm,left=1.45cm,right=1.45cm]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
-\usepackage{pdfpages}
 \usepackage{booktabs}
 \usepackage{xcolor}
 \usepackage{tikz}
@@ -46,10 +45,9 @@
 \newcommand{\modelhead}[2]{\par\vspace{8pt}{\LARGE\bfseries \makebox[1.7em][l]{#1}#2\par}\vspace{3pt}\setcounter{section}{0}}
 
 \begin{document}
-\includepdf[pages=-]{intro_report.pdf}
+\input{intro}
 
 % =====================================================================
-\setcounter{section}{3}
 \section{Models and evaluation protocol}
 % =====================================================================
 In this section we present the three models we tried and how we evaluate them. The idea is the same for all three: instead of predicting the orbit directly, we take SGP4~\cite{hoots1980,vallado2006} as it is and try to learn its error $\varepsilon$, so that we can subtract it afterwards. This idea of learning the error of a physical model was already used in earlier work on orbit prediction~\cite{peng2018}. All the models use the same TLE pairs from SpaceTrack-TimeSeries~\cite{spacetrackts} and the same split in time. We each worked on one model:

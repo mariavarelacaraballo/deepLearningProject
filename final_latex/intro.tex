@@ -1,0 +1,23 @@
+\begin{center}
+{\LARGE\bfseries Satellite Orbit \& Space Debris Trajectory Forecasting\par}\vspace{4pt}
+{\large Racha Chabou, Elsa Osmani, Maria Varela Caraballo\par}\vspace{1pt}
+{\itshape CentraleSupélec\par}
+\end{center}
+\vspace{2pt}
+
+\section{Problem statement}
+Thousands of objects circle the Earth: working satellites, dead satellites, spent rocket stages and debris. To avoid collisions, we need to know where each of them is and where it will be in the next few days. The United States Space Force tracks these objects and regularly publishes their orbits on the Space-Track website, in a compact text format called a TLE (Two-Line Element set).
+
+A TLE is a snapshot of an orbit at a given time: it gives the shape, size and orientation of the orbit, the position of the object on it, and how strongly the atmosphere slows it down. If the Earth were a perfect sphere with no air, the object would follow the same ellipse forever, as described by Kepler's laws. In reality, the flattening of the Earth and the friction of the upper atmosphere slowly change the orbit. To know where an object is between two TLEs, or after the last one, the standard tool is SGP4, a fast analytical model that starts from a TLE and moves the object forward in time. SGP4 is simple, and its error grows with time: after one day it is a few kilometres off, after a week it can be more than a hundred kilometres off.
+
+The idea of our project is to learn this error. A model looks at the recent TLEs of an object, predicts how far SGP4 will be from the true position 1 to 7 days later, and corrects SGP4 accordingly. We compare three models on the same data: a Transformer trained from scratch, Chronos, a model pretrained on time series, and a small language model fine-tuned for this task.
+
+\section{Database}
+We use the public SpaceTrack-TimeSeries dataset (Xu and Guo, 2025)~\cite{spacetrackts}, which collects the TLEs published on Space-Track from April 2024 to March 2025 for about 27,000 objects, with roughly one TLE per object and per day. This year falls close to a peak of solar activity, when the upper atmosphere is denser and more variable, which makes the prediction harder.
+
+\section{Data preprocessing}
+We keep only objects in low Earth orbit, between 400 and 800 km of altitude, which have TLEs throughout the year. Objects in orbit can be grouped into active satellites, dead satellites, rocket stages and debris. Active satellites fire their engines to change orbit, and these manoeuvres are not marked in the data, so they would look like random jumps. Debris are small, light and irregular. We therefore focus on rocket stages: they have no engine and slowly lose altitude in a regular way.
+
+For each object, we sort the TLEs by date, remove repeated ones (when no new TLE was published that day) and those SGP4 cannot use, and flag sudden jumps that would reveal a manoeuvre or a faulty TLE. Each example pairs a TLE with a later TLE of the same object, 1 to 7 days apart, the later one giving the reference position.
+
+Because some models take a long time to train, most experiments use a core set of 20 objects: 18 rocket stages spread between 400 and 780 km, plus the Hubble Space Telescope (active but without engines) and ENVISAT (a dead satellite). A larger set of 270 objects, prepared in the same way, is used to study the effect of more data. Finally, the data are split in time: training from April to December 2024, validation from late December 2024 to early February 2025, and test from mid-February to March 2025, with a one-week gap between blocks. Models are tuned on validation, and the test period is used only for the final results.
