@@ -38,7 +38,7 @@
 \vspace{-1.5em}
 
 \begin{abstract}
-SGP4, the standard propagator for public Two-Line Element sets (TLEs), accumulates errors of tens of kilometres within a week, almost entirely along-track, because its drag model is simple. We keep SGP4 and learn its error, $e = \mathrm{SGP4}(\mathrm{TLE}_i \to t_j) - \mathrm{TLE}_j$, for horizons of 1 to 7 days on objects in low Earth orbit, with one year of data and a chronological split. We compare a Transformer trained from scratch with two pre-trained models adapted to the task: a small language model (Qwen2.5-0.5B) fine-tuned with LoRA to read the error history as text, and Chronos, a foundation model for time series. On the held-out test set (SGP4 alone: 62.5\km{} 3D RMSE on 20 objects), the Transformer reads the last 40 TLEs and reaches \textbf{43.9\km{} ($-30\,\%$)}, and 45.9\km{} instead of 56.2\km{} on 270 objects ($-18\,\%$). The pre-trained models stay close to SGP4: 63.2\km{} for Chronos-T5 small zero-shot (after correcting its data pipeline) and $60.9 \pm 1.5$\km{} over three trainings (best 59.1\km{}) for the LLM when it is given a 40-TLE history and the per-object scale of the Transformer. The LLM, however, provides a useful by-product: the spread of five sampled answers ranks the real SGP4 error with a Spearman correlation of 0.80. The decisive ingredient is a history long enough to see the 27-day solar rotation that modulates drag.
+SGP4, the standard propagator for public Two-Line Element sets (TLEs), accumulates errors of tens of kilometres within a week, almost entirely along-track, because its drag model is simple. We keep SGP4 and learn its error, $e = \mathrm{SGP4}(\mathrm{TLE}_i \to t_j) - \mathrm{TLE}_j$, for horizons of 1 to 7 days on objects in low Earth orbit, with one year of data and a chronological split. We compare a Transformer trained from scratch with two pre-trained models adapted to the task: a small language model (Qwen2.5-0.5B) fine-tuned with LoRA to read the error history as text, and Chronos, a foundation model for time series. On the held-out test set (SGP4 alone: 62.5\km{} 3D RMSE on 20 objects) and with identical training data, the Transformer reads the last 40 TLEs and reaches \textbf{48.5\km{} ($-22\,\%$)}; trained on 270 objects it reaches 43.9\km{} ($-30\,\%$), and 45.9\km{} instead of 56.2\km{} on 270 objects ($-18\,\%$). The pre-trained models stay close to SGP4: 63.2\km{} for Chronos-T5 small zero-shot (after correcting its data pipeline) and $60.9 \pm 1.5$\km{} over three trainings (best 59.1\km{}) for the LLM when it is given a 40-TLE history and the per-object scale of the Transformer. The LLM, however, provides a useful by-product: the spread of five sampled answers ranks the real SGP4 error with a Spearman correlation of 0.80. The decisive ingredient is a history long enough to see the 27-day solar rotation that modulates drag.
 \end{abstract}
 
 % =====================================================================
@@ -154,22 +154,24 @@ To isolate the effect of attention, the Transformer's encoder is replaced by an 
 % =====================================================================
 \section{Results}
 % =====================================================================
-\subsection{Main comparison on the test set}
+\subsection{Fair comparison on the test set}
+
+All models are evaluated on the same test pairs with the same metric, but they were not all trained on the same data. A fair comparison therefore fixes the training data: the 20 common objects, training block only (Table~\ref{tab:main}, top block). Under these identical conditions the ranking is clear. Only the Transformer beats SGP4: 48.5\km{} ($-22\,\%$, n$^\circ$3, average of 5 networks), with a 95\,\% week-block bootstrap interval above zero. The LLM v5, which receives the same 40-TLE history and per-object scale, reaches $60.85 \pm 1.51$\km{} over three seeds ($-2.7\,\%$; single runs 59.11, 61.81 and 61.63\km{} with the same validation loss 1.37--1.38), and 61.22\km{} when two seeds are averaged, so ensembling does not explain the gap. Zero-shot Chronos, with no training at all, is slightly worse than SGP4 (63.23\km{}). The LLM's gain grows with the horizon (best seed: 117.3 against 130.2\km{} at seven days), and both pre-trained models halve the cross-track error (N 0.37 $\to$ 0.18--0.20\km{}).
+
+The other rows are not like-for-like and are reported for completeness. With more data (270 objects plus the validation weeks, 10 networks) the Transformer reaches 43.9\km{} ($-30\,\%$, Section~5.2). The LLM versions with a 5-TLE history stay within run-to-run noise of SGP4. Fine-tuning is essential for the LLM (zero-shot, 97\,\% of its answers cannot be read) but not for Chronos, whose original pipeline gave 61.47\km{} only because of a misaligned context.
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=0.8\linewidth]{figures/fig_test.png}
-\caption{3D RMSE on the test set (20 objects). Dotted line: SGP4 alone. Green: Transformer; orange: Chronos; blue: fine-tuned LLM. Transformer n$^\circ$12 is trained on 270 objects plus the validation weeks.}
+\caption{3D RMSE on the test set (20 objects). Dotted line: SGP4 alone. Green: Transformer; orange: Chronos; blue: fine-tuned LLM. Transformer n$^\circ$12 is trained on 270 objects plus the validation weeks, so it is not like-for-like with the other points.}
 \label{fig:test}
 \end{figure}
 
-Only the Transformer clearly beats SGP4 (Figure~\ref{fig:test}, Table~\ref{tab:main}): $-22\,\%$ with 40 TLEs on 20 objects, $-30\,\%$ for the final model, with a 95\,\% week-block bootstrap interval above zero. The pre-trained models stay close to SGP4. The best LLM is v5, which receives the same 40-TLE history and per-object scale as the Transformer: 59.11\km{} ($-5.4\,\%$), and 37.40 against 38.73\km{} without the re-entering object; its gain grows with the horizon, from none at one day to $-10\,\%$ at seven days (117.3 against 130.2\km{}). Two more trainings with other seeds, however, give 61.81 and 61.63\km{} with the same validation loss (1.37--1.38), so the first run was a favourable draw: averaged over three seeds v5 reaches $60.85 \pm 1.51$\km{} ($-2.7\,\%$), and averaging the predictions of two seeds gives 61.22\km{}. The LLM versions with a 5-TLE history stay within run-to-run noise of SGP4 (two trainings of v2 differ by 1.2\km{}), but halve the cross-track error (N 0.37 $\to$ 0.20\km{}). Fine-tuning is essential for the LLM (zero-shot, 97\,\% of its answers cannot be read) but not for Chronos. With the corrected pipeline, zero-shot Chronos is slightly worse than SGP4 (63.23\km{}): the 61.47\km{} of the original pipeline came from a misaligned context and should not be read as a gain. It still halves the cross-track error (N 0.18\km{}).
-
 \begin{table}[h]
 \centering\small
-\caption{Test RMSE on the 20 common objects (km). Bold: best of each family. ``w/o re-entry'': 3D RMSE on the 19 other objects. A dash means not computed.}
+\caption{Test RMSE on the 20 common objects (km). Top block: fair comparison, same training data. ``w/o re-entry'': 3D RMSE on the 19 other objects. A dash means not computed.}
 \label{tab:main}
-\setlength{\tabcolsep}{3.3pt}
+\setlength{\tabcolsep}{2.6pt}
 \begin{tabular}{lrrrrr}
 \toprule
 Model & 3D & R & T & N & w/o re-entry \\
@@ -177,22 +179,20 @@ Model & 3D & R & T & N & w/o re-entry \\
 SGP4 alone & 62.52 & 2.10 & 62.48 & 0.37 & 38.73 \\
 Persistence & 88.16 & 2.10 & 88.13 & 0.20 & 54.57 \\
 \midrule
-Transformer, 40 TLEs, 20 objects (n$^\circ$3) & 48.5 & -- & -- & -- & -- \\
-\textbf{Transformer, best (n$^\circ$12)} & \textbf{43.9} & -- & -- & -- & -- \\
+\multicolumn{6}{l}{\emph{Fair comparison: trained on the 20 objects, training block only}} \\
+\textbf{Transformer n$^\circ$3} (40 TLEs, 5 nets) & \textbf{48.5} & -- & -- & -- & -- \\
+LLM v5, mean of 3 seeds ($\pm$ std) & 60.85 $\pm$ 1.51 & -- & -- & -- & -- \\
+LLM v5, ensemble of 2 seeds & 61.22 & 1.97 & -- & 0.18 & 37.63 \\
+Chronos small, zero-shot, corrected & 63.23 & 2.08 & 63.19 & 0.18 & 39.17 \\
 \midrule
-\textbf{Chronos-T5 small, zero-shot, corrected} & \textbf{63.23} & 2.08 & 63.19 & 0.18 & 39.17 \\
+\multicolumn{6}{l}{\emph{Other settings and variants}} \\
+Transformer n$^\circ$12 (270 obj.\ + val., 10 nets) & 43.9 & -- & -- & -- & -- \\
+LLM v5, seeds 1 / 2 / 3 & 59.1 / 61.8 / 61.6 & 1.96--1.98 & -- & 0.19 & 37.4--38.2 \\
+LLM v4 (40-TLE history) & 60.31 & 1.97 & 60.28 & 0.19 & 37.54 \\
+LLM v1 / v2 / v3 (5 TLEs) & 62.1--63.1 & 1.95--1.99 & -- & 0.19--0.20 & 38.6--39.9 \\
+Qwen zero-shot (97\,\% unreadable) & 62.50 & 2.10 & 62.46 & 0.37 & -- \\
 Chronos-T5 small, zero-shot, original pipeline & 61.47 & 2.07 & 61.43 & 0.35 & -- \\
 Chronos-T5 base, zero-shot / LoRA, original & 69.78 / 71.16 & 2.07 & -- & 0.35 & -- \\
-\midrule
-Qwen zero-shot (97\,\% unreadable) & 62.50 & 2.10 & 62.46 & 0.37 & -- \\
-LLM v1 (metres) & 62.14 & 1.98 & 62.11 & 0.20 & -- \\
-LLM v2 ($\div\,\Delta t^2$), two trainings & 62.47 / 63.70 & 1.95--2.01 & -- & 0.19--0.20 & 38.61 \\
-LLM v3 (+ decay) / v2 + guard & 63.07 / 62.49 & 1.99 & -- & 0.19 & 39.89 \\
-LLM v4 (40-TLE history) & 60.31 & 1.97 & 60.28 & 0.19 & 37.54 \\
-LLM v5 (v4 + per-object scale $S$), seed 1 & 59.11 & 1.98 & 59.07 & 0.19 & 37.40 \\
-LLM v5, seeds 2 / 3 & 61.81 / 61.63 & 1.96--1.97 & -- & 0.19 & 38.16 / 38.19 \\
-\textbf{LLM v5, mean of 3 seeds ($\pm$ std)} & \textbf{60.85 $\pm$ 1.51} & -- & -- & -- & -- \\
-LLM v5, ensemble of seeds 2 + 3 & 61.22 & 1.97 & -- & 0.18 & 37.63 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -274,8 +274,6 @@ Sampled five times, the LLM gives different along-track answers. Their spread ra
 % =====================================================================
 \textbf{From scratch versus pre-trained.} For this task and this amount of data, a small dedicated model (163\,k parameters) beats pre-trained models with 46\,M to 494\,M parameters. What distinguishes it is not size but inputs and inductive biases chosen for the physics: a 40-day history, a per-object scale, a quadratic growth in time, a robust loss and the most recent data.
 
-\textbf{A controlled comparison.} The headline numbers are not like-for-like: Transformer n$^\circ$12 is trained on 270 objects plus the validation weeks and averages 10 networks, whereas the LLM sees only the 20 objects of the training block. All models share the same split, test pairs and metric, so fixing the training data to the 20 objects of the training block gives a fair comparison: the Transformer (n$^\circ$3, ensemble of 5) reaches 48.5\km{}, the LLM v5 $60.85 \pm 1.51$\km{} for a single model and 61.22\km{} for an ensemble of two, and zero-shot Chronos 63.23\km{}. The ranking is therefore unchanged when data and ensembling are controlled.
-
 \textbf{What the pre-trained models bring.} Fine-tuning a 0.5\,B model with LoRA is cheap and reliable in format, and its sampling spread is a well-calibrated ranking of risk that neither SGP4 nor a point regressor provides. Chronos reaches SGP4-level accuracy without training and halves the cross-track error. Table~\ref{tab:cost} compares costs.
 
 \begin{table}[h]
@@ -303,7 +301,7 @@ Chronos-T5 base + LoRA $r{=}64$ & 200\,M & $\approx$ 2\,170\,s / epoch & $\appro
 % =====================================================================
 \section{Conclusion}
 % =====================================================================
-A Transformer trained from scratch on the last 40 TLEs reduces the SGP4 error by 30\,\% on the 20 common objects (43.9 against 62.5\km{}) and by 18\,\% on 270 objects, with gains that grow with the horizon. A fine-tuned small LLM and Chronos stay close to SGP4 ($60.9 \pm 1.5$\km{} over three trainings for the LLM with a 40-TLE history and per-object scale, 63.2\km{} for Chronos), but the LLM's sampling spread identifies the cases where SGP4 will fail (Spearman 0.80). For this problem, the physics-informed choice of inputs matters more than pre-training.
+With identical training data, a Transformer trained from scratch on the last 40 TLEs reduces the SGP4 error by 22\,\% on the 20 common objects (48.5 against 62.5\km{}); with 270 objects, by 30\,\% on the same objects and by 18\,\% on all 270, with gains that grow with the horizon. A fine-tuned small LLM and Chronos stay close to SGP4 ($60.9 \pm 1.5$\km{} over three trainings for the LLM with a 40-TLE history and per-object scale, 63.2\km{} for Chronos), but the LLM's sampling spread identifies the cases where SGP4 will fail (Spearman 0.80). For this problem, the physics-informed choice of inputs matters more than pre-training.
 
 \paragraph{Contributions.} R.~Chabou: Transformer, LSTM and MLP. M.~Varela Caraballo: data pipeline, LLM fine-tuning, uncertainty analysis. E.~Osmani: Chronos experiments. Code: \url{https://github.com/mariavarelacaraballo/deepLearningProject}.
 
