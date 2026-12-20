@@ -68,14 +68,33 @@ Chronos (Ansari et al., 2024) is a T5 encoder--decoder pre-trained on many publi
 \caption{The Chronos pipeline, run separately for R, T and N (46--200\,M parameters; orange: pre-trained weights).}
 \end{figure}
 
-With a single T4 GPU, we ran a \emph{one-factor-at-a-time} sweep: 14 validation runs, each changing one setting of the best configuration so far (Figure~\ref{fig:val}). SGP4 alone gives 36.86\km{} on validation.
+With a single T4 GPU, we ran a \emph{one-factor-at-a-time} sweep: 14 validation runs, each changing one setting of the best configuration so far (Table~\ref{tab:val}). SGP4 alone gives 36.86\km{} on validation.
 
-\begin{figure}[h]
-\centering
-\includegraphics[width=0.62\linewidth]{figures/fig_chronos_val.png}
-\caption{Validation sweep (3D RMSE, km, 20 objects). Dotted line: SGP4 alone.}
-\label{fig:val}
-\end{figure}
+\begin{table}[h]
+\centering\footnotesize\setlength{\tabcolsep}{3.2pt}
+\caption{Validation sweep, 20 objects, 14 runs sorted by 3D RMSE (km; s per epoch and ms per query on a T4).}
+\label{tab:val}
+\begin{tabular}{lcccccccc}
+\toprule
+Configuration & R & T & N & 3D MAE & 3D RMSE & Max & s/ep. & ms \\
+\midrule
+SGP4 alone (baseline) & 0.71 & 36.85 & 0.35 & 15.21 & 36.86 & 444 & -- & -- \\
+Small, LoRA $r$64, plateau, 10\,\% data & 0.64 & 36.98 & 0.33 & 16.90 & \textbf{36.99} & 413 & 55.3 & 289.0 \\
+Small, LoRA $r$64 (cosine) & 0.64 & 38.26 & 0.33 & 18.88 & 38.26 & 416 & 522.9 & 285.1 \\
+Small, LoRA $r$64, context 32 & 0.64 & 39.17 & 0.33 & 18.49 & 39.18 & 387 & 396.9 & 279.9 \\
+Small, LoRA $r$64, context 128 & 0.61 & 40.14 & 0.33 & 19.71 & 40.14 & 433 & 816.6 & 289.7 \\
+Small, LoRA $r$64, plateau & 0.63 & 40.28 & 0.33 & 19.65 & 40.28 & 455 & 551.2 & 285.7 \\
+Small, zero-shot & 0.65 & 40.38 & 0.33 & 19.20 & 40.38 & 432 & -- & 215.5 \\
+Small, LoRA $r$16 & 0.62 & 40.55 & 0.33 & 19.79 & 40.55 & 449 & 509.8 & 277.0 \\
+Small, LoRA $r$64, plateau, 50\,\% data & 0.63 & 40.85 & 0.33 & 19.54 & 40.86 & 423 & 275.6 & 286.7 \\
+Small, LoRA $r$4 & 0.63 & 40.87 & 0.33 & 19.82 & 40.88 & 408 & 507.4 & 280.8 \\
+Small, full fine-tuning & 0.64 & 41.45 & 0.33 & 20.60 & 41.46 & 394 & 668.2 & 185.7 \\
+Small, LoRA $r$64, constant lr & 0.62 & 42.27 & 0.33 & 21.99 & 42.27 & 459 & 551.1 & 286.2 \\
+Base, LoRA $r$64, plateau & 0.61 & 46.64 & 0.33 & 24.29 & 46.64 & 431 & 2\,173.7 & 435.9 \\
+Base, zero-shot & 0.65 & 53.33 & 0.33 & 22.21 & 53.33 & 972 & -- & 383.8 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \subsection{Model size}
 \test{both models without training (zero-shot).} This test was motivated by the claim that Chronos forecasts unseen series well out of the box. The small model (40.38\km{}) is far better than the base one (53.33\km{}, maximum error 972 against 432\km{}): a bigger pre-trained model is not better here. Neither beats SGP4.
