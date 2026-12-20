@@ -177,7 +177,7 @@ Rank 64 & 1.377 & 61.53 & 37.73 \\
 
 % ---------------------------------------------------------------------
 \section{Uncertainty: the model knows when to doubt}
-\test{whether the spread of five sampled answers tells when SGP4 is about to fail.} This test was motivated by the fact that an unsure model should answer differently each time. The standard deviation of the five along-track answers ranks the \emph{real} SGP4 along-track error, which the model never sees, with a Spearman correlation of \textbf{0.80} (v2), 0.81 (v3) and 0.82 (v5), (the horizon alone: 0.49). The 25\,\% most confident cases have a mean real error of 1.0\km{}, the 25\,\% least confident 72.5\km{}. Keeping the most confident half, SGP4's along-track RMSE on them is \textbf{5.0\km{}} (64.6 for a random half). The median of five answers predicts worse (65.43\km{}), so we keep greedy decoding.
+\test{whether the LLM can tell us when it is unsure.} We ask the same question five times (random sampling): a confident model answers the same each time, an unsure one does not. The spread of the five along-track answers is the model's ``doubt''. High doubt goes with a large real SGP4 error, which the model never sees (Spearman \textbf{0.80}--0.82 in three trainings; the horizon alone: 0.49). On the most confident half the along-track RMSE is only \textbf{5.0\km{}} (64.6 for a random half). The median of five answers predicts worse (65.43\km{}), so we keep greedy decoding.
 
 
 
