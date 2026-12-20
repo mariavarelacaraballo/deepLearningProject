@@ -10,7 +10,7 @@ The LLM learns the same thing as the Transformer: from the same TLE pairs, it pr
 \fcolorbox{gray!60}{gray!7}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\footnotesize\ttfamily\raggedright
 Object 39195 (SL-27 R/B), altitude 402 km, B*=4.06e-04, 15.6531 rev/day. Recent SGP4 residuals R,T,N in m (time relative to anchor TLE): -95h: 80,999,-126 | \dots{} | +0h: 137,-2016,-111. Typical along-track residual of this object S = 1442 m. Along-track residuals T in units of S of the last 40 TLEs, oldest to newest: 1.0 0.4 -2.7 \dots{} 0.4 -1.4. Horizon: 1.98 days. Predicted SGP4 error R in m, T in units of S, N in m:\textbf{\ 265,-8.8,-285}}}
 \end{center}
-Only TLEs published up to $t_i$ appear. The answer is parsed and T multiplied back by the object's scale $S$; an unreadable answer becomes 0 (SGP4 alone). About 360 tokens per prompt.
+The prompt only contains TLEs that were already published at time $t_i$, so the model never sees the future. We then read the numbers in its answer. Since T was given in units of the object's scale $S$, we multiply it by $S$ to get it back in km. If the answer cannot be read, we predict 0, which means we just keep SGP4. Each prompt is about 360 tokens long.
 
 % ---------------------------------------------------------------------
 \subsubsection{Model and fine-tuning}
