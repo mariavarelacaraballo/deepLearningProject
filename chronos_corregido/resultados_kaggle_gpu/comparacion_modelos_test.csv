@@ -1,0 +1,11 @@
+modelo,familia,3D_RMSE,3D_RMSE_sin56755,N_RMSE,dt1,dt2,dt3,dt4,dt5,dt6,dt7,vs SGP4 (%)
+SGP4 sin corregir,referencia,62.52,38.73,0.37,3.0,9.8,21.5,37.8,62.0,96.1,130.2,0.0
+"LLM v1 (Qwen + LoRA, 5 TLEs)",LLM,62.14,,0.2,3.1,10.4,21.6,40.9,61.9,94.4,128.5,-0.608
+LLM v4 (40 TLEs),LLM,60.31,37.54,0.19,3.1,10.2,21.5,39.5,60.3,93.2,122.4,-3.535
+LLM v5 (40 TLEs + escala S),LLM,59.11,37.4,0.19,3.2,9.9,21.2,39.0,61.0,91.7,117.3,-5.454
+"Transformer n°3 (40 TLEs, 20 obj.)",Transformer,48.5,,,,,,,,,,-22.425
+Transformer n°12 (final),Transformer,43.9,,,,,,,,,,-29.782
+Chronos zero-shot (mapeo original),Chronos,64.047,39.724,0.353,30.541,27.918,30.118,40.315,62.261,94.081,127.888,2.443
+Chronos zero-shot (corregido),Chronos,63.122,38.613,0.175,3.0,9.821,21.631,37.493,63.631,96.97,131.008,0.963
+Chronos LoRA r64 10 % (mapeo original),Chronos,71.547,45.769,0.352,51.902,53.384,49.886,52.264,66.852,93.705,126.81,14.438
+Chronos LoRA r64 10 % (corregido),Chronos,64.063,39.308,0.177,2.994,9.802,21.319,37.038,63.25,96.316,137.614,2.469
