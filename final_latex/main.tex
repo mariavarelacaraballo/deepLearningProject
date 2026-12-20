@@ -88,7 +88,7 @@ Our three models were not trained in the same way: they used different numbers o
 \section{Comparison, results and conclusion}
 % =====================================================================
 \subsection{Same training data: which approach works best?}
-Figure~\ref{fig:fair} and Table~\ref{tab:main} put the three families side by side on the test. In the like-for-like block, only the Transformer clearly beats SGP4: \textbf{48.5\km{} ($-22\,\%$)}, with a 95\,\% week-block bootstrap interval above zero. The LLM v5 reaches $60.85 \pm 1.51$\km{} ($-2.7\,\%$) over three seeds; averaging two of its trainings gives 61.22\km{}, so the Transformer's 5-network average does not explain the gap. Chronos zero-shot, correctly aligned, is slightly worse than SGP4 (63.23\km{}). The validation set tells the same story: Transformer 30.06\km{}, LSTM and MLP with the same inputs 34.3\km{}, best Chronos 36.99\km{} against 36.86\km{} for SGP4.
+Figure~\ref{fig:fair} and Table~\ref{tab:main} compare the three models on the test weeks. When all models are trained on the same data, only the Transformer clearly beats SGP4: \textbf{48.5\km{} ($-22\,\%$)}, and this gain is not due to chance (95\,\% bootstrap interval over test weeks above zero). The LLM v5 reaches $60.85 \pm 1.51$\km{} ($-2.7\,\%$), the mean of three trainings. The Transformer averages 5 networks, but this is not why it wins: averaging two LLM trainings only gives 61.22\km{}. Chronos zero-shot, once the dates are correctly aligned, is slightly worse than SGP4 (63.23\km{}). The validation weeks give the same ranking: Transformer 30.06\km{}, LSTM and MLP with the same inputs 34.3\km{}, best Chronos 36.99\km{}, SGP4 36.86\km{}.
 
 \begin{figure}[h]
 \centering
