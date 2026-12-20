@@ -41,7 +41,7 @@
 
 % ---------------------------------------------------------------------
 \section{From TLEs to text: the prompt}
-Pairs and target are those of the Transformer: the SGP4 error $\varepsilon$ in (R, T, N), predicted and then subtracted. What changes is the interface: a language model reads and writes \emph{text}. Each pair becomes a prompt describing the object and its recent SGP4 errors, which the model completes with the error. Final version (v5), shortened:
+The LLM learns the same thing as the Transformer: from the same TLE pairs, it predicts the SGP4 error $\varepsilon$ (in R, T, N), which we then subtract from the SGP4 position. The only difference is the format, because a language model can only read and write \emph{text}. Each pair becomes a prompt describing the object and its recent SGP4 errors, which the model completes with the error. Final version (v5), shortened:
 
 \begin{center}
 \fcolorbox{gray!60}{gray!7}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\footnotesize\ttfamily\raggedright
