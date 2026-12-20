@@ -3,7 +3,7 @@
 
 
 % ---------------------------------------------------------------------
-\section{From TLEs to text: the prompt}
+\subsubsection{From TLEs to text: the prompt}
 Pairs and target are those of the Transformer: the SGP4 error $\varepsilon$ in (R, T, N), predicted and then subtracted. What changes is the interface: a language model reads and writes \emph{text}. Each pair becomes a prompt describing the object and its recent SGP4 errors, which the model completes with the error. Final version (v5), shortened:
 
 \begin{center}
@@ -13,7 +13,7 @@ Object 39195 (SL-27 R/B), altitude 402 km, B*=4.06e-04, 15.6531 rev/day. Recent 
 Only TLEs published up to $t_i$ appear. The answer is parsed and T multiplied back by the object's scale $S$; an unreadable answer becomes 0 (SGP4 alone). About 360 tokens per prompt.
 
 % ---------------------------------------------------------------------
-\section{Model and fine-tuning}
+\subsubsection{Model and fine-tuning}
 We use Qwen2.5-0.5B~\cite{qwen2024}, a pre-trained decoder-only Transformer (494\,M parameters, 24 layers, 14 attention heads, causal mask: each token only sees the previous ones). Its tokenizer splits numbers \emph{digit by digit} (``$-2016$'' $\to$ \texttt{-}, \texttt{2}, \texttt{0}, \texttt{1}, \texttt{6}), so the model writes an error one digit at a time. Rather than updating all weights, we use LoRA~\cite{hu2022lora}: every attention and feed-forward projection $W$ is frozen and a low-rank update is learned,
 \begin{equation}
   W' = W + \tfrac{\alpha}{r}\, B A, \qquad A \in \mathbb R^{r\times d},\; B \in \mathbb R^{d\times r},\; r = 16,\; \alpha = 32,
@@ -43,11 +43,11 @@ which trains 8.8\,M parameters (1.75\,\%). $B$ starts at zero, so before trainin
 \label{llmf:pipe}
 \end{figure}
 
-\subsection{Is fine-tuning needed?}
+\paragraph{Is fine-tuning needed?}
 \test{the same Qwen without any training (zero-shot).} This test was motivated by the fact that LLMs can forecast numeric series zero-shot~\cite{gruver2023}. Here 97\,\% of the answers cannot be read (= SGP4); after one epoch of fine-tuning none, and the cross-track error is halved (Table~\ref{llm:format}).
 
 % ---------------------------------------------------------------------
-\section{Format of the answer}
+\subsubsection{Format of the answer}
 \test{two ways of writing the target: the error in whole metres (v1) or the error divided by $\Delta t^2$ (v2).} This test was motivated by the fact that the along-track error grows like $\Delta t^2$, so in metres the model must also guess \emph{how many digits} to write; divided by $\Delta t^2$, every horizon gives numbers of similar size. It brings no gain (Table~\ref{llm:format}): the prediction of T collapses towards a typical value. The cross-entropy treats a wrong first digit (thousands of metres) like a wrong last digit: the model learns \emph{digits}, not kilometres.
 
 \begin{table}[h]
@@ -84,22 +84,22 @@ v5, + T in units of $S$ (seed 1) & \textbf{59.11} & \textbf{37.40} & 1.37 \\
 \end{table}
 
 % ---------------------------------------------------------------------
-\section{Information in the prompt}
-\subsection{Observed decay}
+\subsubsection{Information in the prompt}
+\paragraph{Observed decay}
 \test{adding the slope of the mean motion over the last 7 days (v3).} This test was motivated by the fact that a satellite that falls faster gains revolutions per day. It does not help (63.07\km{}); a gradient-boosting regressor with the same 5-TLE information reaches 60.2\km{}: the limit is the input, not the language model.
 
-\subsection{History length}
+\paragraph{History length}
 \test{a history of 40 TLEs instead of 5 (v4).} This test was motivated by the Transformer study: 40 days cover the Sun's 27-day rotation, which modulates drag. The along-track residuals of the last 40 TLEs are added to the prompt. It is the first version that improves T: 60.31\km{} ($-3.5\,\%$), and 37.54\km{} without the re-entering object 56755 (Table~\ref{llm:info}).
 
-\subsection{Per-object scale}
+\paragraph{Per-object scale}
 \test{writing the along-track numbers in units of the object's scale $S$ (v5).} This test was motivated by the fact that a low object has errors 100 times larger than a high one, so in metres the same pattern is written with very different digits. With $S$, as in the Transformer, the validation loss drops from 1.59 (v1) to 1.37 and the first training reaches 59.11\km{} ($-5.4\,\%$).
 
 % ---------------------------------------------------------------------
-\section{Training choices}
-\subsection{Random seed}
+\subsubsection{Training choices}
+\paragraph{Random seed}
 \test{the same v5 trained with three random seeds.} This test was motivated by the fact that LoRA initialisation and example order are random. The three trainings reach the same validation loss but differ by 2.7\km{} on the test (Table~\ref{llm:seeds}): 59.11 was a lucky seed. We report v5 as the mean, $\mathbf{60.85 \pm 1.51}$\textbf{\km{}} ($-2.7\,\%$). Averaging the answers of two trainings (ensemble) gives 61.22\km{}, no better than the mean.
 
-\subsection{Learning rate, epochs and LoRA rank}
+\paragraph{Learning rate, epochs and LoRA rank}
 \test{one hyperparameter at a time on v5, with a fixed seed (seed 2):} learning rates $10^{-4}$ and $5\cdot10^{-4}$, two epochs, and rank 64. This test was motivated by the fact that the usual LoRA defaults had never been checked. Since the seed alone moves the test by 2.7\km{}, we choose on the validation loss only. Neither the learning rate nor a 4$\times$ larger rank (64) changes it by more than the spread between two seeds (0.007), so we keep the defaults (Table~\ref{llm:hp}).
 
 \begin{table}[h]
@@ -139,13 +139,13 @@ Rank 64 & 1.377 & 61.53 & 37.73 \\
 \end{table}
 
 % ---------------------------------------------------------------------
-\section{Uncertainty: the model knows when to doubt}
+\subsubsection{Uncertainty: the model knows when to doubt}\label{sec:llmunc}
 \test{whether the spread of five sampled answers tells when SGP4 is about to fail.} This test was motivated by the fact that an unsure model should answer differently each time. The standard deviation of the five along-track answers ranks the \emph{real} SGP4 along-track error, which the model never sees, with a Spearman correlation of \textbf{0.80} (v2), 0.81 (v3) and 0.82 (v5), in three independent trainings; the horizon alone gives 0.49. The 25\,\% most confident cases have a mean real error of 1.0\km{}, the 25\,\% least confident 72.5\km{}. Keeping the most confident half, SGP4's along-track RMSE on them is \textbf{5.0\km{}} (19.6 for the shortest horizons, 64.6 for a random half). Sampling five answers and keeping their median is, however, a worse \emph{prediction} (65.43\km{}): greedy decoding is kept.
 
 
 
 % ---------------------------------------------------------------------
-\section{Results and final LLM}
+\subsubsection{Results and final LLM}
 Tables~\ref{llm:conf} and~\ref{llm:final} give the final configuration and result. The LLM halves the cross-track error and its gain grows with the horizon, but the along-track drift of fast-decaying objects stays hard (56755 alone carries 63\,\% of the squared error). With the same data and the same 40-TLE information the Transformer reaches 48.5\km{}: the gap comes from the objective (digits versus kilometres), not the inputs. The LLM's distinctive contribution is its confidence score.
 
 \begin{table}[h]
