@@ -1,0 +1,146 @@
+% =====================================================================
+%  III  Chronos (pre-trained time-series foundation model) -- 2 pages
+%  Same layout as "I Transformer" and "II LLM" (llm_latex/).
+%  Sources: Chronos report (validation sweep, test), scripts/chronos_experiments.py,
+%  salidas/chronos_experiments_*.csv, corrected pipeline scripts/chronos_fixed.py.
+%  Compile: pdflatex main && pdflatex main
+% =====================================================================
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[top=1.3cm,bottom=1.5cm,left=1.45cm,right=1.45cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,fit,arrows.meta}
+\usepackage[font=small,labelsep=endash,skip=2pt]{caption}
+\usepackage{titlesec}
+\usepackage{microtype}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\titleformat{\section}{\large\bfseries}{\makebox[2.2em][l]{\thesection}}{0pt}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\makebox[2.2em][l]{\thesubsection}}{0pt}{}
+\titlespacing*{\section}{0pt}{7pt}{2pt}
+\titlespacing*{\subsection}{0pt}{5pt}{1pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{2.5pt}
+\setlength{\textfloatsep}{6pt}
+\setlength{\intextsep}{5pt}
+\pagestyle{plain}
+
+\newcommand{\km}{\,\text{km}}
+\newcommand{\test}[1]{\emph{We will now test #1}}
+
+\begin{document}
+
+{\LARGE\bfseries \makebox[1.7em][l]{III}Chronos: a pre-trained time-series model\par}
+\vspace{3pt}
+
+% ---------------------------------------------------------------------
+\section{From TLE pairs to time series}
+The target is the same SGP4 error $\varepsilon$ in (R, T, N) as for the Transformer and the LLM, on the same pairs. Chronos, however, only forecasts \emph{univariate time series}. For each object we therefore build a daily series of each residual component (how wrong SGP4 was between consecutive TLEs), normalised with the training mean and standard deviation. To answer a pair, the last $L$ days before the starting TLE are given as context, Chronos draws sample trajectories for the next $\Delta t$ days, and their mean at day $\Delta t$ is mapped back to km:
+\begin{equation}
+  \hat\varepsilon_c = \bar y_c + s_c \cdot \frac{1}{N_s}\sum_{s=1}^{N_s} \hat x^{(s)}_{c,\;\Delta t}, \qquad c \in \{R, T, N\},
+\end{equation}
+where $\bar y_c$ and $s_c$ are the training mean and standard deviation of the target. The three components are forecast independently: the model cannot use the physical coupling between R and T.
+
+% ---------------------------------------------------------------------
+\section{Model and adaptation}
+Chronos (Ansari et al., 2024) is a T5 encoder--decoder pre-trained on many public time series. It scales each context by its mean absolute value, quantises it into 4096 bins and treats the bins as tokens: forecasting becomes next-token prediction with a cross-entropy loss, as in a language model, and sampling the decoder gives a probabilistic forecast. We use \texttt{chronos-t5-small} (46\,M parameters) and \texttt{chronos-t5-base} (200\,M) in bfloat16, either zero-shot or adapted with the original Chronos objective on (64-day context, next 64 days) windows from the training block, for three epochs. LoRA is applied to the query and value projections of the attention ($W' = W + \tfrac{\alpha}{r}BA$, $\alpha = 2r$, dropout 0.05, AdamW, learning rate $10^{-3}$, batch 32; 16 for base); full fine-tuning of the small model uses $10^{-4}$.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[font=\scriptsize, node distance=1.5mm,
+  b/.style={draw, align=center, inner sep=2.5pt, minimum height=8mm},
+  f/.style={b, fill=orange!8},
+  a/.style={-{Stealth[length=1.6mm]}}]
+\node[b] (s) {Daily residual series\\\emph{one per object and component}};
+\node[b, right=of s] (c) {Context, last $L$ days\\\emph{normalised (train stats)}};
+\node[b, right=of c] (q) {Mean scaling +\\\emph{4096-bin quantisation}};
+\node[f, right=of q] (t5) {T5 encoder--decoder\\\emph{frozen + LoRA on $q$, $v$}};
+\node[b, right=of t5] (smp) {Sample paths\\\emph{mean at day $\Delta t$}};
+\node[b, right=of smp] (e) {$\hat\varepsilon_c$ in km\\\emph{$\bar y_c + s_c\,\cdot$ mean}};
+\draw[a] (s) -- (c); \draw[a] (c) -- (q); \draw[a] (q) -- (t5); \draw[a] (t5) -- (smp); \draw[a] (smp) -- (e);
+\end{tikzpicture}
+\caption{The Chronos pipeline, run separately for R, T and N (46--200\,M parameters; orange: pre-trained weights).}
+\end{figure}
+
+With a single T4 GPU, we ran a \emph{one-factor-at-a-time} sweep: 14 validation runs, each changing one setting of the best configuration so far (Figure~\ref{fig:val}). SGP4 alone gives 36.86\km{} on validation.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.62\linewidth]{figures/fig_chronos_val.png}
+\caption{Validation sweep (3D RMSE, km, 20 objects). Dotted line: SGP4 alone.}
+\label{fig:val}
+\end{figure}
+
+\subsection{Model size}
+\test{both models without training (zero-shot).} This test was motivated by the claim that Chronos forecasts unseen series well out of the box. The small model (40.38\km{}) is far better than the base one (53.33\km{}, maximum error 972 against 432\km{}): a bigger pre-trained model is not better here. Neither beats SGP4.
+
+\subsection{LoRA rank}
+\test{LoRA ranks $r = 4$, 16 and 64 on the small model.} This test was motivated by the fact that the along-track drift is non-linear, and more adapter capacity might capture it. Only $r = 64$ helps (38.26, against 40.55 and 40.88): we keep $r = 64$.
+
+\subsection{Context length}
+\test{contexts of 32, 64 and 128 days.} This test was motivated by the Transformer result that about 40 days of history let the model see the Sun's 27-day rotation. 64 days is best (38.26); 32 days gives 39.18 with a lower maximum error, and 128 days gives 40.14 at twice the cost (817\,s per epoch against 397\,s for 32 days).
+
+\subsection{Learning-rate schedule}
+\test{cosine, constant and reduce-on-plateau schedules.} This test was motivated by the fact that adaptation on few series is unstable. With all the training data, cosine decay is best (38.26), ahead of plateau (40.28) and constant (42.27).
+
+\subsection{Amount of data and of adaptation}
+\test{training on 10, 50 and 100\,\% of the windows, full fine-tuning, and LoRA on the base model.} This test was motivated by the fact that the training period (April--December 2024) has a different solar activity from the evaluation weeks. Less is better: $r = 64$ with plateau on only \textbf{10\,\% of the data} gives the best Chronos result, \textbf{36.99\km{}}, 0.13\km{} from SGP4, at 55\,s per epoch (50\,\%: 40.86). Full fine-tuning (41.46) and the base model with LoRA (46.64, 2\,174\,s per epoch) are worse: more adaptation overfits the training period.
+
+% ---------------------------------------------------------------------
+\section{Test results}
+On the test period (Table~\ref{tab:test}), the small model zero-shot gave 61.47\km{} with the original pipeline, 1.7\,\% better than SGP4, while the base model zero-shot (69.78) and with LoRA (71.16) degraded it, as the validation sweep predicted.
+
+\textbf{Pipeline check.} A review of the code before comparing with the other models found two problems. (i) The context was cut at the row given by the \emph{TLE index} instead of the TLE \emph{date}; with about one TLE per day and gaps, the context ended up to about 13 days before the starting TLE, so the model forecast from stale data. (ii) For the last training windows, the 64-day targets reached into the validation period. We re-ran the zero-shot small model with the context cut by date and ending with the residual of the starting TLE itself, targets masked after the training block, and, as an alternative mapping, a ridge regression (per component and horizon, fitted on training anchors only) from the forecast daily residuals to the $\Delta t$-day error. With the correct context, Chronos zero-shot is slightly \emph{worse} than SGP4 (64.32\km{}, or 63.23\km{} with the ridge mapping): the 61.47\km{} came from the misalignment. It still halves the cross-track error (N 0.37 $\to$ 0.18\km{}). The fine-tuned runs used the original pipeline, so their absolute values are optimistic, but their relative ranking holds.
+
+\begin{table}[h]
+\begin{minipage}[t]{0.56\linewidth}
+\centering\footnotesize\setlength{\tabcolsep}{2.6pt}
+\caption{Test, 20 objects (RMSE, km; inference per query on GPU).}
+\label{tab:test}
+\begin{tabular}{lccccc}
+\toprule
+Model & R & T & N & 3D & ms \\
+\midrule
+SGP4 alone & 2.10 & 62.48 & 0.37 & 62.52 & -- \\
+\multicolumn{6}{l}{\emph{Original pipeline}} \\
+Small, zero-shot & 2.07 & 61.43 & 0.35 & 61.47 & 182 \\
+Base, zero-shot & 2.08 & 69.74 & 0.35 & 69.78 & 334 \\
+Base, LoRA $r{=}64$, plateau & 2.07 & 71.13 & 0.35 & 71.16 & 429 \\
+\multicolumn{6}{l}{\emph{Corrected pipeline (context cut by date)}} \\
+Small, zero-shot & 2.04 & 64.29 & 0.35 & 64.32 & 270 \\
+Small, zero-shot + ridge mapping & 2.08 & 63.19 & \textbf{0.18} & \textbf{63.23} & 270 \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.41\linewidth}
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Best Chronos configurations.}
+\label{tab:conf}
+\begin{tabular}{ll}
+\toprule
+Element & Choice \\
+\midrule
+Model & chronos-t5-small, bfloat16 \\
+Input & 64 days of daily residuals \\
+Output & mean of sample paths at $\Delta t$ \\
+Zero-shot & best on test (corrected) \\
+Adaptation & LoRA $r$ 64, $\alpha$ 128, $q$, $v$ \\
+Data & 10\,\% of training windows \\
+Optimisation & AdamW, lr $10^{-3}$, plateau, 3 ep. \\
+Validation & 36.99\km{} (SGP4 36.86) \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\end{table}
+
+% ---------------------------------------------------------------------
+\section{What we learned}
+Chronos reaches SGP4-level accuracy without any training and halves the cross-track error, but no configuration beats SGP4 on the along-track error, which carries more than 99\,\% of the total. Three reasons stand out. (i) It forecasts each component alone and sees only the residual series: no orbit, no drag coefficient, no per-object scale, none of the inputs that made the Transformer work. (ii) Every adaptation step overfits the training period: the less data and the fewer trained parameters, the better. (iii) It is the slowest model at inference (182--429\,ms per query against a few ms for the Transformer). On the same validation set, the Transformer reaches 30.06\km{}.
+
+\end{document}
