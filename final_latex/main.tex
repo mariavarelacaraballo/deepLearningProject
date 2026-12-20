@@ -1,0 +1,164 @@
+% =====================================================================
+%  Sections 4 and 5 of the group report, in the common format
+%   4  Models and evaluation protocol: 4.1 metric, 4.2 fair comparison,
+%      I Transformer (transformer.tex), II LLM (llm.tex), III Chronos (chronos.tex)
+%   5  Comparison, results and conclusion
+%  Compile: pdflatex main && pdflatex main
+%  llm.tex and chronos.tex are copies of the bodies of llm_latex/ and chronos_latex/.
+%  Gaps to fill: \TODO (LLM: 2 epochs, rank 64).
+% =====================================================================
+\documentclass[10pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[top=1.3cm,bottom=1.5cm,left=1.45cm,right=1.45cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,fit,arrows.meta}
+\usepackage[font=small,labelsep=endash,skip=2pt]{caption}
+\usepackage{titlesec}
+\usepackage{microtype}
+\usepackage[colorlinks=true,linkcolor=black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\titleformat{\section}{\large\bfseries}{\makebox[2.2em][l]{\thesection}}{0pt}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\makebox[2.2em][l]{\thesubsection}}{0pt}{}
+\titlespacing*{\section}{0pt}{7pt}{2pt}
+\titlespacing*{\subsection}{0pt}{5pt}{1pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{2.5pt}
+\setlength{\textfloatsep}{6pt}
+\setlength{\intextsep}{5pt}
+\pagestyle{plain}
+
+\newcommand{\km}{\,\text{km}}
+\newcommand{\test}[1]{\emph{We will now test #1}}
+\newcommand{\TODO}{\textcolor{red}{\emph{pending}}}
+% big numbered heading (4, 5) and model heading (I, II, III); sections restart inside each model
+\newcommand{\bighead}[2]{\par\vspace{6pt}{\Large\bfseries \makebox[1.5em][l]{#1}#2\par}\vspace{2pt}}
+\newcommand{\modelhead}[2]{\par\vspace{8pt}{\LARGE\bfseries \makebox[1.7em][l]{#1}#2\par}\vspace{3pt}\setcounter{section}{0}}
+
+\begin{document}
+
+% =====================================================================
+\bighead{4}{Models and evaluation protocol}
+% =====================================================================
+We compare three ways of learning the SGP4 error: a Transformer trained from scratch for this problem (I), a pre-trained small language model fine-tuned to read and write the error as text (II), and Chronos, a pre-trained time-series model (III). Before describing them, we fix how the error is measured and how they can be compared fairly, since they were not trained in the same way.
+
+\subsection*{4.1\quad How we measure the error}
+Every model predicts $\hat\varepsilon$ for the same test pairs, and the corrected position is $\mathbf r_{\mathrm{SGP4}} - \hat\varepsilon$. The score is the root mean squared error after correction, in km, in 3D and per component:
+\begin{equation}
+  \mathrm{RMSE}_{3D} = \sqrt{\tfrac{1}{n}\textstyle\sum_{k=1}^{n} \lVert \varepsilon_k - \hat\varepsilon_k \rVert^2}, \qquad
+  \mathrm{RMSE}_{c} = \sqrt{\tfrac{1}{n}\textstyle\sum_{k=1}^{n} (\varepsilon_{k,c} - \hat\varepsilon_{k,c})^2}, \quad c \in \{R,T,N\}.
+\end{equation}
+The RMSE weighs large errors heavily, which is what matters for collision screening. Because more than 99\,\% of the error is along-track and one re-entering object (56755) carries 63\,\% of the squared error of SGP4 on the 20 objects, we also report the RMSE \emph{without} 56755, the RMSE per horizon (1 to 7 days), the worst cases (maximum and 99th percentile) and the inference time. Every gain is given relative to \textbf{SGP4 alone} ($\hat\varepsilon = 0$: 62.52\km{} on the test, 36.86\km{} on validation); \textbf{persistence} (repeat the last observed error, 88.16\km{}) is a second baseline. The ``truth'' is the next TLE, which has its own error of 1--2\km{}.
+
+\subsection*{4.2\quad How we compare models trained differently}
+All models use the same pairs, the same chronological split and the same test metric, but they differ in what they learn from (Table~\ref{tab:train}). The Transformer was trained on 20 and later on 270 objects, and its final version also on the validation weeks; the LLM on the 20 objects only; Chronos was pre-trained on other series and used zero-shot or adapted on the 20 objects. The number of trained parameters ranges from zero to 8.8\,M, and the Transformer averages 5 or 10 networks. We therefore follow four rules.
+\begin{enumerate}\setlength{\itemsep}{0pt}
+\item \textbf{Like-for-like block.} The main comparison uses only models trained on \emph{the same data}: the 20 common objects, training block only. Results with more data are reported separately and never ranked against the others.
+\item \textbf{Selection on validation only.} Every setting is chosen on the validation weeks; the test is used once per final model.
+\item \textbf{Run-to-run noise.} Where a model was trained several times, we give the mean $\pm$ standard deviation over seeds (LLM: 3 seeds), and check whether averaging several networks explains a difference.
+\item \textbf{Same information where possible.} The LLM v5 receives the same 40-TLE history and per-object scale $S$ as the Transformer, so a gap between them is due to the model and its objective, not to the inputs.
+\end{enumerate}
+
+\begin{table}[h]
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\caption{Training conditions of each model (cost on an NVIDIA T4). ``Avg.'': networks averaged. Inference per query: Transformer ensemble $\approx$ 16\,ms on CPU; Chronos small/base 182/429\,ms on GPU; LLM $\approx$ 13 generated tokens.}
+\label{tab:train}
+\begin{tabular}{llllll}
+\toprule
+Model & Parameters (trained) & Training data & Epochs & Avg. & Cost / epoch \\
+\midrule
+Transformer n$^\circ$3 & 163\,k (all) & 20 objects, training block & early stop & 5 & -- \\
+Transformer n$^\circ$12 (final) & 163\,k (all) & 270 objects, training + validation & 3 & 10 & 25\,s \\
+LLM v5 (Qwen2.5-0.5B + LoRA) & 494\,M (8.8\,M) & 20 objects, training block & 1 & 1 (3 seeds) & 48\,min \\
+Chronos small, zero-shot & 46\,M (0) & none (pre-training only) & -- & 1 & -- \\
+Chronos small, LoRA $r{=}64$ & 46\,M (LoRA) & 10\,\% of the 20-object training windows & 3 & 1 & 55\,s \\
+Chronos base, LoRA $r{=}64$ & 200\,M (LoRA) & 20 objects, training windows & 3 & 1 & 2\,174\,s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =====================================================================
+\modelhead{I}{Transformer trained from scratch}
+\input{transformer}
+
+\modelhead{II}{Fine-tuned small language model (LLM)}
+\input{llm}
+
+\modelhead{III}{Chronos: a pre-trained time-series model}
+\input{chronos}
+
+% =====================================================================
+\bighead{5}{Comparison, results and conclusion}
+% =====================================================================
+\subsection*{5.1\quad Same training data: which approach works best?}
+Figure~\ref{fig:fair} and Table~\ref{tab:main} put the three families side by side on the test. In the like-for-like block, only the Transformer clearly beats SGP4: \textbf{48.5\km{} ($-22\,\%$)}, with a 95\,\% week-block bootstrap interval above zero. The LLM v5 reaches $60.85 \pm 1.51$\km{} ($-2.7\,\%$) over three seeds; averaging two of its trainings gives 61.22\km{}, so the Transformer's 5-network average does not explain the gap. Chronos zero-shot, correctly aligned, is slightly worse than SGP4 (63.23\km{}). The validation set tells the same story (Figure~\ref{fig:val}): Transformer 30.06\km{}, LSTM and MLP with the same inputs 34.3\km{}, best Chronos 36.99\km{} against 36.86\km{} for SGP4.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.8\linewidth]{figures/fig_fair.png}
+\caption{Test 3D RMSE on the 20 common objects. Top: same training data (error bar: standard deviation over three LLM seeds; dots: single runs). Bottom, faded: other training settings, not like-for-like. Dotted line: SGP4 alone. Green: Transformer; blue: LLM; orange: Chronos.}
+\label{fig:fair}
+\end{figure}
+
+\begin{table}[h]
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\caption{Test RMSE on the 20 common objects (km). Top block: same training data. ``w/o 56755'': 3D RMSE on the 19 other objects. A dash means not computed.}
+\label{tab:main}
+\begin{tabular}{lcccccc}
+\toprule
+Model & 3D & R & T & N & w/o 56755 & Gain \\
+\midrule
+SGP4 alone & 62.52 & 2.10 & 62.48 & 0.37 & 38.73 & -- \\
+Persistence & 88.16 & 2.10 & 88.13 & 0.20 & 54.57 & $+41\,\%$ \\
+\midrule
+\multicolumn{7}{l}{\emph{Same training data: 20 objects, training block only}} \\
+\textbf{Transformer n$^\circ$3} (40 TLEs, 5 nets) & \textbf{48.5} & -- & -- & -- & -- & $\mathbf{-22\,\%}$ \\
+LLM v5, mean of 3 seeds & 60.85 $\pm$ 1.51 & 1.96--1.98 & -- & 0.19 & 37.92 & $-2.7\,\%$ \\
+LLM v5, ensemble of 2 seeds & 61.22 & 1.97 & -- & 0.18 & 37.63 & $-2.1\,\%$ \\
+Chronos small, zero-shot, corrected & 63.23 & 2.08 & 63.19 & 0.18 & 39.17 & $+1.1\,\%$ \\
+\midrule
+\multicolumn{7}{l}{\emph{Other settings (not like-for-like)}} \\
+Transformer n$^\circ$12 (270 obj.\ + val., 10 nets) & 43.9 & -- & -- & -- & -- & $-30\,\%$ \\
+LLM v4 / v1 (40 / 5 TLEs, 1 run) & 60.31 / 62.14 & 1.97 / 1.98 & 60.28 / -- & 0.19 / 0.20 & 37.54 / -- & $-3.5$ / $-0.6\,\%$ \\
+Chronos small, zero-shot, original pipeline & 61.47 & 2.07 & 61.43 & 0.35 & -- & $-1.7\,\%$ \\
+Chronos base + LoRA, original pipeline & 71.16 & 2.07 & 71.13 & 0.35 & -- & $+14\,\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.66\linewidth]{figures/fig_val.png}
+\caption{Validation 3D RMSE on the 20 objects (same pairs). Chronos LoRA used the original pipeline (optimistic). The LLM has no validation RMSE in km (it was monitored with its loss).}
+\label{fig:val}
+\end{figure}
+
+\subsection*{5.2\quad Why: inputs, objective and data}
+\textbf{The inputs matter most.} The one change that helped every model is a history long enough to see the Sun's 27-day rotation: 8 $\to$ 40 TLEs takes the Transformer from 61.9 to 48.5\km{}, and 5 $\to$ 40 TLEs gives the LLM its first real gain (62.14 $\to$ 60.31\km{}). Chronos sees 64 days but only one residual series at a time, without orbit, drag coefficient or per-object scale, and never beats SGP4.
+
+\textbf{Then the objective.} With identical inputs (40 TLEs and $S$), the Transformer regresses a smooth curve $a + b\tau + c\tau^2$ with a Huber loss, while the LLM is trained with cross-entropy on digits and gets no credit for an answer that is close in kilometres. This explains most of the 12\km{} gap. Pre-training does not compensate: the LLM trains 50 times more parameters than the Transformer on the same 24\,k examples, and Chronos fine-tuning even degrades the test (71.16\km{}).
+
+\textbf{Then the data.} For the Transformer, 270 objects alone do not help on the 20 common objects (50.5\km{}); training also on the weeks just before the test does (43.7, then 43.9 with 10 networks). This is a gain from recent data, not from the architecture. The same experiment for the LLM (v6, 270 objects) is prepared.
+
+\subsection*{5.3\quad What the pre-trained models bring}
+Both pre-trained models halve the cross-track error (N 0.37 $\to$ 0.18--0.20\km{}) and the LLM's gain grows with the horizon (best seed 117.3 against 130.2\km{} at 7 days). The LLM also provides something no point regressor gives: asked five times, the spread of its answers ranks the real SGP4 error with a Spearman correlation of 0.80--0.82 in three trainings (Figure~\ref{fig:unc}); keeping its most confident half leaves an along-track RMSE of 5.0\km{}. The cost is speed: the Transformer ensemble answers in $\approx$ 16\,ms on a CPU, Chronos in 182--429\,ms on a GPU, and the LLM generates about 13 tokens per answer.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.74\linewidth]{figures/duda_vs_error.png}
+\caption{Left: LLM uncertainty (std of five sampled along-track answers) against the real SGP4 along-track error, test set. Right: SGP4 along-track RMSE on the cases kept, keeping the most confident ones, the shortest horizons or a random subset.}
+\label{fig:unc}
+\end{figure}
+
+\subsection*{5.4\quad Limitations}
+(i) The truth is another TLE, with its own error of 1--2\km{}, which matters mostly at one day. (ii) One year of data near solar maximum, and a 6-week test period on objects seen in training. (iii) The test set was looked at between trials, so the numbers should be confirmed on a new period (from April 2025). (iv) Only zero-shot Chronos was re-run after the pipeline correction. (v) Re-entering objects are not filtered and dominate the RMSE. (vi) The LLM hyperparameters were checked one at a time, with one seed each.
+
+\subsection*{5.5\quad Conclusion}
+With identical training data, a small Transformer trained from scratch on the last 40 TLEs reduces the SGP4 error by 22\,\% on the 20 common objects (48.5 against 62.5\km{}); with more and more recent data it reaches 30\,\% (43.9\km{}), and 18\,\% on 270 objects, with gains that grow with the horizon. A fine-tuned 0.5\,B language model given the same information stays close to SGP4 ($60.9 \pm 1.5$\km{}), and Chronos zero-shot does not beat it (63.2\km{}), but the LLM's sampling spread reliably flags the cases where SGP4 will fail. For this problem, inputs and an objective chosen for the physics matter more than model size or pre-training. Next steps: several years of data, training the LLM on 270 objects and recent weeks, a loss that rewards closeness in kilometres, and combining the Transformer's prediction with the LLM's confidence score.
+
+\end{document}

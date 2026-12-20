@@ -103,3 +103,31 @@ fig.tight_layout()
 fig.savefig("fig_hparams.png", dpi=200)
 plt.close(fig)
 print("ok")
+
+# ------------------------------------------------------------------ fig_val
+# Validación, 20 objetos (mismas parejas). Chronos LoRA: pipeline original. El LLM no tiene RMSE de validación en km.
+VAL = [
+    ("Transformer (arch. 3, 5 nets)", 30.06, "tr"),
+    ("MLP (same inputs)", 34.26, "tr"),
+    ("LSTM (same inputs)", 34.28, "tr"),
+    ("Chronos small, LoRA r64, 10 % data", 36.99, "chr"),
+    ("Chronos small, zero-shot (corrected)", 37.75, "chr"),
+]
+fig, ax = plt.subplots(figsize=(6.4, 2.4))
+for k, (lab, v, fam) in enumerate(VAL):
+    ax.barh(k, v, color=COL[fam], alpha=1.0 if "Transformer" in lab or "Chronos" in lab else 0.55,
+            height=0.6, edgecolor="white", linewidth=2)
+    ax.text(v + 0.3, k, f"{v:.2f}", va="center", fontsize=8)
+ax.axvline(36.86, color=COL["ref"], ls=":", lw=1.5)
+ax.text(36.86 - 0.2, -0.55, "SGP4 alone 36.86", fontsize=8, color=COL["ref"], ha="right")
+ax.set_yticks(range(len(VAL)))
+ax.set_yticklabels([v[0] for v in VAL], fontsize=8.5)
+ax.invert_yaxis()
+ax.set_xlim(25, 41)
+ax.set_xlabel("Validation 3D RMSE (km), 20 objects — lower is better")
+for s in ("top", "right"):
+    ax.spines[s].set_visible(False)
+fig.tight_layout()
+fig.savefig("fig_val.png", dpi=200)
+plt.close(fig)
+print("ok val")

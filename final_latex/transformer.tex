@@ -1,0 +1,226 @@
+% I  Transformer (Racha Chabou) -- passed to LaTeX from Rapport_transformer_anglais.pdf
+% ---------------------------------------------------------------------
+\section{From TLEs to the input vector: residual learning}
+Rather than predicting a position directly, which would force the network to relearn the orbital mechanics already computed by SGP4, we predict only the error of SGP4 in the (R, T, N) frame and then subtract it (residual learning):
+\begin{equation}
+  \varepsilon = \mathbf r_{\mathrm{SGP4}}(\mathrm{TLE}_i \to t_j) - \mathbf r(\mathrm{TLE}_j), \qquad \hat{\mathbf r} = \mathbf r_{\mathrm{SGP4}} - \hat\varepsilon .
+\end{equation}
+The last layer is initialised to zero: before any training, the model is exactly SGP4. Each past TLE of the object becomes a \emph{token} of 7 values: relative date, gap to the previous TLE, residuals (R, T, N) between consecutive TLEs (the SGP4 error already observed), relative change of $B^*$ and a jump flag. A \emph{query token} carries the question being asked: the horizon $\tau = \Delta t/7$, $\tau^2$ and the current orbit. Residuals are expressed relative to a scale $S$ specific to each object.
+
+\section{Architecture}
+The model (Figure~\ref{trf:arch}) is a Transformer encoder written from scratch: the 41 tokens are projected to dimension $d = 64$, go through three multi-head attention layers, and a head read on the query token produces the correction. No causal mask is used: every token sees all the others.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[font=\scriptsize, node distance=2mm,
+  b/.style={draw, align=center, inner sep=2.5pt, minimum height=7mm},
+  a/.style={-{Stealth[length=1.6mm]}}]
+\node[b] (h) {40 history tokens\\\emph{7 values per TLE}};
+\node[b, below=2mm of h] (q) {1 query token\\\emph{$\tau$, $\tau^2$, orbit}};
+\node[b, right=of h] (lh) {Linear 7 $\to$ 64\\\emph{+ learned position}};
+\node[b, right=of q] (lq) {MLP 7 $\to$ 64};
+\node[b, right=5mm of lh, yshift=-4.5mm] (tok) {41 $\times$ 64\\\emph{tokens}};
+\node[b, right=4mm of tok] (att) {Attention\\\emph{4 heads, $d = 64$}};
+\node[b, right=of att] (ff) {Feed-forward\\\emph{64 $\to$ 256 $\to$ 64}};
+\node[draw, dashed, inner sep=2.5pt, fit=(att)(ff), label={[font=\scriptsize\itshape]above:$\times$ 3 layers (pre-norm)}] (enc) {};
+\node[b, right=4mm of enc] (hd) {Head 64 $\to$ 9\\\emph{query token}};
+\node[b, right=of hd] (o) {$\hat\varepsilon = S\,k(\Delta t)\,(a + b\tau + c\tau^2)$\\\emph{R, T, N}};
+\draw[a] (h) -- (lh); \draw[a] (q) -- (lq); \draw[a] (lh) -- (tok); \draw[a] (lq) -- (tok);
+\draw[a] (tok) -- (enc); \draw[a] (enc) -- (hd); \draw[a] (hd) -- (o);
+\end{tikzpicture}
+\caption{Encoder architecture ($\approx$ 163\,000 parameters).}
+\label{trf:arch}
+\end{figure}
+
+\subsection{Attention between neighbouring satellites}
+\test{a cross-attention towards the other satellites:} after reading its own history, the query attends to the latest TLEs of the 19 other objects. This test was motivated by the fact that all objects cross the same atmosphere on the same day, so their errors are strongly correlated. The result is negative (Table~\ref{trt:cross}): the joint state of the satellites almost identifies the date, and with a single year of data the network memorises individual days instead of learning a rule.
+
+\subsection{Size of the attention vector}
+\test{the dimension of the attention vector, then the number of heads.} This test was motivated by the fact that we wanted to know whether the model was limited by its capacity. Neither a larger dimension nor a different split of the vector into heads (at fixed size) improves validation (Table~\ref{trt:dim}): the differences are smaller than the variation between two initialisations of the same model. We keep $d = 64$ and 4 heads.
+
+\begin{table}[h]
+\begin{minipage}[t]{0.42\linewidth}
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Attention between satellites (20 objects, test).}
+\label{trt:cross}
+\begin{tabular}{lc}
+\toprule
+Model & 3D RMSE (km) \\
+\midrule
+SGP4 alone & 62.5 \\
+Without cross-attention & \textbf{48.5} \\
+With cross-attention & 60.5 \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.55\linewidth}
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Size of the attention vector (validation).}
+\label{trt:dim}
+\begin{tabular}{lc}
+\toprule
+Setting & 3D RMSE (km) \\
+\midrule
+$d = 64$ / $d = 128$ (20 obj.) & 29.1--30.2 / 29.4--29.6 \\
+1 / 2 / 4 / 8 heads (270 obj.) & 26.7 / 26.6 / \textbf{26.5} / 26.9 \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\end{table}
+
+\subsection{Number of layers}
+\test{encoders with 1, 2, 3, 4 and 6 layers.} This test was motivated by the fact that depth determines how many times information flows between the TLEs; we needed to check whether several attention steps are useful or whether a single one is enough. Table~\ref{trt:layers} shows that 1 to 3 layers give equivalent results and that beyond that the error increases slightly: the problem does not require a deep network. We keep 3 layers.
+
+\begin{table}[h]
+\centering\footnotesize
+\caption{Number of layers (270 objects, validation, average of 3 models). SGP4 alone: 31.0\km{}.}
+\label{trt:layers}
+\begin{tabular}{lccccc}
+\toprule
+Layers & 1 & 2 & 3 & 4 & 6 \\
+\midrule
+Parameters & 62\,601 & 112\,585 & 162\,569 & 212\,553 & 312\,521 \\
+3D RMSE (km) & 26.2 & 26.2 & 26.5 & 26.8 & 27.3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Loss function}
+\test{five loss functions: Huber, MSE, MAE, log-cosh and Gaussian log-likelihood.} This test was motivated by the fact that the error distribution is highly skewed: 1\,\% of the examples carry most of the squared error (for instance an object re-entering the atmosphere). With the MSE, these rare cases would drive the learning. The Huber loss, quadratic for small deviations and linear for large ones, limits their influence:
+\begin{equation}
+  L_\beta(u) = \begin{cases} \dfrac{u^2}{2\beta} & \text{if } |u| < \beta \\[4pt] |u| - \dfrac{\beta}{2} & \text{otherwise} \end{cases}, \qquad u = \frac{\hat\varepsilon - \varepsilon}{S}.
+\end{equation}
+The three robust losses are equivalent and better than the MSE on validation; the Gaussian loss fails, because it explains large errors by a high uncertainty instead of correcting them (Table~\ref{trt:loss}). We keep Huber ($\beta = 1$).
+
+\begin{table}[h]
+\centering\footnotesize
+\caption{Loss function (270 objects, 3D RMSE in km). Validation: 3 models; test: 10 models.}
+\label{trt:loss}
+\begin{tabular}{lccccc}
+\toprule
+ & Huber & MSE & MAE & Log-cosh & Gaussian \\
+\midrule
+Validation & \textbf{26.5} & 27.3 & 26.6 & 26.5 & 31.1 \\
+Test & 45.9 & 45.9 & 45.8 & 45.9 & 55.3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Simple output or polynomial output}
+\test{two output forms: three direct values (R, T, N) or a polynomial in $\tau$.} This test was motivated by the fact that an error in the atmospheric drag produces a velocity error that accumulates: the along-track error grows with the square of time, which the data confirm. The head therefore outputs 9 coefficients and
+\begin{equation}
+  \hat\varepsilon = S \cdot k(\Delta t) \cdot (a + b\tau + c\tau^2),
+\end{equation}
+where $k(\Delta t)$ is a per-horizon calibration factor fitted on validation. Both outputs give close results (Table~\ref{trt:out}) and the difference is not statistically significant: the polynomial form is not essential, but it does not degrade anything and guarantees a smooth growth with the horizon. We keep it.
+
+\section{Amount of data}
+\subsection{History length}
+\test{histories of 8, 40, 80 and 120 TLEs.} This test was motivated by the fact that the density of the upper atmosphere follows the rotation of the Sun (about 27 days), a cycle that is invisible with only 8 TLEs. Moving to 40 TLEs is the decisive change of this study (Table~\ref{trt:hist}); beyond that, validation no longer improves.
+
+\begin{table}[h]
+\begin{minipage}[t]{0.44\linewidth}
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Output form (270 objects, 3D RMSE, km).}
+\label{trt:out}
+\begin{tabular}{lcc}
+\toprule
+Output & Validation & Test \\
+\midrule
+Polynomial $a + b\tau + c\tau^2$ & 26.5 & 45.9 \\
+Direct (R, T, N) & 27.1 & 46.7 \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.53\linewidth}
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{History length (3D RMSE, km).}
+\label{trt:hist}
+\begin{tabular}{lcccc}
+\toprule
+TLEs & 8 & 40 & 80 & 120 \\
+\midrule
+Test (20 objects) & 61.9 & 48.5 & -- & -- \\
+Validation (270 objects) & -- & 26.5 & 27.7 & 26.7 \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\end{table}
+
+\subsection{Number of objects}
+\test{training on 270 objects instead of 20.} This test was motivated by the fact that it multiplies the number of examples by 14. On the 20 original objects, however, the gain is zero (Table~\ref{trt:obj}): the new objects cross the same atmosphere on the same dates and bring little new information. On the other hand, retraining on the weeks just before the test period (training + validation) brings the largest gain.
+
+\subsection{One Transformer per object}
+\test{a model specialised on a single object, the Hubble Space Telescope.} This test was motivated by the fact that a dedicated model could better capture the specific behaviour of one satellite. With about 300 TLEs, it overfits and does worse than SGP4, whereas the shared model corrects it (Table~\ref{trt:hub}).
+
+\begin{table}[h]
+\begin{minipage}[t]{0.5\linewidth}
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Number of objects (test, 20 original objects).}
+\label{trt:obj}
+\begin{tabular}{lc}
+\toprule
+Training & 3D RMSE (km) \\
+\midrule
+SGP4 alone & 62.5 \\
+20 objects & 46.5--52.4 \\
+270 objects & 51.1 \\
+270 objects + validation & \textbf{43.7} \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.46\linewidth}
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Hubble alone (test).}
+\label{trt:hub}
+\begin{tabular}{lc}
+\toprule
+Model & 3D RMSE (km) \\
+\midrule
+SGP4 alone & 20.5 \\
+Dedicated Transformer & 32.9--39.1 \\
+Shared model & \textbf{17.6} \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\end{table}
+
+\section{Results and final Transformer}
+The final Transformer combines the choices retained on validation (Table~\ref{trt:conf}). To limit overfitting, we use dropout, weight decay, gradient clipping and early stopping on validation. Table~\ref{trt:final} gives the result on the test period: the gain comes almost entirely from the along-track component, and 266 of the 270 objects are improved.
+
+\begin{table}[h]
+\begin{minipage}[t]{0.56\linewidth}
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Configuration of the final Transformer.}
+\label{trt:conf}
+\begin{tabular}{ll}
+\toprule
+Element & Choice \\
+\midrule
+Input & 40 TLEs, residuals $\div S$, query token \\
+Encoder & 3 layers, $d = 64$, 4 heads, FFN 256 \\
+Output & $S\,k(\Delta t)\,(a + b\tau + c\tau^2)$ \\
+Loss & Huber, $\beta = 1$ \\
+Optimisation & AdamW (lr $5\cdot10^{-4}$, wd 0.01), OneCycle, batch 256 \\
+Regularisation & dropout 0.2, gradient clipping at 1, early stopping \\
+Data & 270 objects, training + validation, 3 epochs \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.41\linewidth}
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Final test result (RMSE, km).}
+\label{trt:final}
+\begin{tabular}{lcc}
+\toprule
+ & SGP4 & Transformer \\
+\midrule
+Radial (R) & 4.87 & 4.82 \\
+Along-track (T) & 56.03 & 45.67 \\
+Cross-track (N) & 0.32 & 0.11 \\
+3D, 270 objects & 56.24 & 45.92 \\
+3D, 20 original objects & 62.52 & 43.90 \\
+3D gain (270 / 20 obj.) & -- & $-18\,\%$ / $-30\,\%$ \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\end{table}
