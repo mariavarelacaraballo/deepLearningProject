@@ -1,7 +1,7 @@
 % =====================================================================
 %  Sections 4 and 5 of the group report, in the common format
 %   4  Models and evaluation protocol: 4.1 metric, 4.2 fair comparison,
-%      I Transformer (transformer.tex), II LLM (llm.tex), III Chronos (chronos.tex)
+%      I Transformer (transformer.tex), II Chronos (chronos.tex), III LLM (llm.tex)
 %   5  Comparison, results and conclusion
 %  Compile: pdflatex main && pdflatex main
 %  llm.tex and chronos.tex are copies of the bodies of llm_latex/ and chronos_latex/.
@@ -49,9 +49,9 @@ We compare three ways of learning the error $\varepsilon$ of SGP4~\cite{hoots198
 
 \textbf{I -- Transformer trained from scratch.} A small encoder (163\,k parameters)~\cite{vaswani2017} reads the last 40 TLEs of an object as tokens, with residuals divided by a per-object scale, and outputs a correction that grows smoothly with the horizon. It is designed for the problem: every input and the output form follow the physics of drag.
 
-\textbf{II -- Fine-tuned small language model (LLM).} Qwen2.5-0.5B~\cite{qwen2024}, a 494\,M-parameter pre-trained language model, reads the object's recent SGP4 errors written as a text prompt and \emph{writes} the predicted error as digits. It is adapted with LoRA~\cite{hu2022lora}, which trains 1.75\,\% of its weights. The question is whether a general sequence model, which already knows how to continue text, can learn this numeric task from 24\,k examples; sampling it several times also gives a measure of its own uncertainty.
+\textbf{II -- Chronos.} A T5-based foundation model for time series~\cite{ansari2024chronos}, pre-trained on many public series. It forecasts each residual component of an object as a univariate daily series, zero-shot or adapted with LoRA. The question is whether generic temporal knowledge transfers to orbital errors without a task-specific design.
 
-\textbf{III -- Chronos.} A T5-based foundation model for time series~\cite{ansari2024chronos}, pre-trained on many public series. It forecasts each residual component of an object as a univariate daily series, zero-shot or adapted with LoRA. The question is whether generic temporal knowledge transfers to orbital errors without a task-specific design.
+\textbf{III -- Fine-tuned small language model (LLM).} Qwen2.5-0.5B~\cite{qwen2024}, a 494\,M-parameter pre-trained language model, reads the object's recent SGP4 errors written as a text prompt and \emph{writes} the predicted error as digits. It is adapted with LoRA~\cite{hu2022lora}, which trains 1.75\,\% of its weights. The question is whether a general sequence model, which already knows how to continue text, can learn this numeric task from 24\,k examples; sampling it several times also gives a measure of its own uncertainty.
 
 \subsection*{4.1\quad How we measure the error}
 Each model predicts $\hat\varepsilon$, and the corrected position is $\mathbf r_{\mathrm{SGP4}} - \hat\varepsilon$. We score the remaining error with the root mean squared error, in 3D and per component:
@@ -73,11 +73,11 @@ The three models were not trained in the same way: on different numbers of objec
 \modelhead{I}{Transformer trained from scratch}
 \input{transformer}
 
-\modelhead{II}{Fine-tuned small language model (LLM)}
-\input{llm}
-
-\modelhead{III}{Chronos: a pre-trained time-series model}
+\modelhead{II}{Chronos: a pre-trained time-series model}
 \input{chronos}
+
+\modelhead{III}{Fine-tuned small language model (LLM)}
+\input{llm}
 
 % =====================================================================
 \bighead{5}{Comparison, results and conclusion}
@@ -147,7 +147,7 @@ Chronos base, LoRA $r{=}64$ & 200\,M (LoRA) & 20 objects, training windows & 3 &
 \textbf{Then the data.} For the Transformer, 270 objects alone do not help on the 20 common objects (50.5\km{}); training also on the weeks just before the test does (43.7, then 43.9 with 10 networks). This is a gain from recent data, not from the architecture. The same experiment for the LLM (v6, 270 objects) is prepared.
 
 \subsection*{5.3\quad What the pre-trained models bring}
-Both pre-trained models halve the cross-track error (N 0.37 $\to$ 0.18--0.20\km{}) and the LLM's gain grows with the horizon (best seed 117.3 against 130.2\km{} at 7 days). The LLM also provides something no point regressor gives: asked five times, the spread of its answers ranks the real SGP4 error with a Spearman correlation of 0.80--0.82 in three trainings (Section~II.6); keeping its most confident half leaves an along-track RMSE of 5.0\km{}. The cost is speed: the Transformer ensemble answers in $\approx$ 16\,ms on a CPU, Chronos in 182--429\,ms on a GPU, and the LLM generates about 13 tokens per answer.
+Both pre-trained models halve the cross-track error (N 0.37 $\to$ 0.18--0.20\km{}) and the LLM's gain grows with the horizon (best seed 117.3 against 130.2\km{} at 7 days). The LLM also provides something no point regressor gives: asked five times, the spread of its answers ranks the real SGP4 error with a Spearman correlation of 0.80--0.82 in three trainings (Section~III.6); keeping its most confident half leaves an along-track RMSE of 5.0\km{}. The cost is speed: the Transformer ensemble answers in $\approx$ 16\,ms on a CPU, Chronos in 182--429\,ms on a GPU, and the LLM generates about 13 tokens per answer.
 
 
 \subsection*{5.4\quad Limitations}
