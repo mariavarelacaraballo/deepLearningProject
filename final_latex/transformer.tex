@@ -8,7 +8,7 @@ Rather than predicting a position directly, which would force the network to rel
 The last layer is initialised to zero: before any training, the model is exactly SGP4. Each past TLE of the object becomes a \emph{token} of 7 values: relative date, gap to the previous TLE, residuals (R, T, N) between consecutive TLEs (the SGP4 error already observed), relative change of $B^*$ and a jump flag. A \emph{query token} carries the question being asked: the horizon $\tau = \Delta t/7$, $\tau^2$ and the current orbit. Residuals are expressed relative to a scale $S$ specific to each object.
 
 \section{Architecture}
-The model (Figure~\ref{trf:arch}) is a Transformer encoder written from scratch: the 41 tokens are projected to dimension $d = 64$, go through three multi-head attention layers, and a head read on the query token produces the correction. No causal mask is used: every token sees all the others.
+The model (Figure~\ref{trf:arch}) is a Transformer encoder~\cite{vaswani2017} written from scratch: the 41 tokens are projected to dimension $d = 64$, go through three multi-head attention layers, and a head read on the query token produces the correction. No causal mask is used: every token sees all the others.
 
 \begin{figure}[h]
 \centering
@@ -143,7 +143,7 @@ Input & 40 TLEs, residuals $\div S$, query token \\
 Encoder & 3 layers, $d = 64$, 4 heads, FFN 256 \\
 Output & $S\,k(\Delta t)\,(a + b\tau + c\tau^2)$ \\
 Loss & Huber, $\beta = 1$ \\
-Optimisation & AdamW (lr $5\cdot10^{-4}$, wd 0.01), OneCycle, batch 256 \\
+Optimisation & AdamW~\cite{loshchilov2019} (lr $5\cdot10^{-4}$, wd 0.01), OneCycle, batch 256 \\
 Regularisation & dropout 0.2, gradient clipping at 1, early stopping \\
 Data & 270 objects, training + validation, 3 epochs \\
 \bottomrule

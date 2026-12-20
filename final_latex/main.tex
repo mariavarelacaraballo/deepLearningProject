@@ -45,42 +45,29 @@
 % =====================================================================
 \bighead{4}{Models and evaluation protocol}
 % =====================================================================
-We compare three ways of learning the SGP4 error: a Transformer trained from scratch for this problem (I), a pre-trained small language model fine-tuned to read and write the error as text (II), and Chronos, a pre-trained time-series model (III). Before describing them, we fix how the error is measured and how they can be compared fairly, since they were not trained in the same way.
+We compare three ways of learning the error $\varepsilon$ of SGP4~\cite{hoots1980,vallado2006}, all trained and evaluated on the same pairs of TLEs from SpaceTrack-TimeSeries~\cite{spacetrackts} and the same chronological split. Learning the error of a physical propagator rather than the orbit itself follows earlier machine-learning work on orbit prediction~\cite{peng2018}.
+
+\textbf{I -- Transformer trained from scratch.} A small encoder (163\,k parameters)~\cite{vaswani2017} reads the last 40 TLEs of an object as tokens, with residuals divided by a per-object scale, and outputs a correction that grows smoothly with the horizon. It is designed for the problem: every input and the output form follow the physics of drag.
+
+\textbf{II -- Fine-tuned small language model (LLM).} Qwen2.5-0.5B~\cite{qwen2024}, a 494\,M-parameter pre-trained language model, reads the object's recent SGP4 errors written as a text prompt and \emph{writes} the predicted error as digits. It is adapted with LoRA~\cite{hu2022lora}, which trains 1.75\,\% of its weights. The question is whether a general sequence model, which already knows how to continue text, can learn this numeric task from 24\,k examples; sampling it several times also gives a measure of its own uncertainty.
+
+\textbf{III -- Chronos.} A T5-based foundation model for time series~\cite{ansari2024chronos}, pre-trained on many public series. It forecasts each residual component of an object as a univariate daily series, zero-shot or adapted with LoRA. The question is whether generic temporal knowledge transfers to orbital errors without a task-specific design.
 
 \subsection*{4.1\quad How we measure the error}
-Every model predicts $\hat\varepsilon$ for the same test pairs, and the corrected position is $\mathbf r_{\mathrm{SGP4}} - \hat\varepsilon$. The score is the root mean squared error after correction, in km, in 3D and per component:
+Each model predicts $\hat\varepsilon$, and the corrected position is $\mathbf r_{\mathrm{SGP4}} - \hat\varepsilon$. We score the remaining error with the root mean squared error, in 3D and per component:
 \begin{equation}
   \mathrm{RMSE}_{3D} = \sqrt{\tfrac{1}{n}\textstyle\sum_{k=1}^{n} \lVert \varepsilon_k - \hat\varepsilon_k \rVert^2}, \qquad
   \mathrm{RMSE}_{c} = \sqrt{\tfrac{1}{n}\textstyle\sum_{k=1}^{n} (\varepsilon_{k,c} - \hat\varepsilon_{k,c})^2}, \quad c \in \{R,T,N\}.
 \end{equation}
-The RMSE weighs large errors heavily, which is what matters for collision screening. Because more than 99\,\% of the error is along-track and one re-entering object (56755) carries 63\,\% of the squared error of SGP4 on the 20 objects, we also report the RMSE \emph{without} 56755, the RMSE per horizon (1 to 7 days), the worst cases (maximum and 99th percentile) and the inference time. Every gain is given relative to \textbf{SGP4 alone} ($\hat\varepsilon = 0$: 62.52\km{} on the test, 36.86\km{} on validation); \textbf{persistence} (repeat the last observed error, 88.16\km{}) is a second baseline. The ``truth'' is the next TLE, which has its own error of 1--2\km{}.
+It is the typical distance, in km, between the corrected and the true position; squaring makes large misses count most, which is what matters for collision screening. Since almost all the error is along-track and grows with the horizon, we also look at the error per horizon and without the one re-entering object that dominates the total. Every result is compared with \textbf{SGP4 alone} ($\hat\varepsilon = 0$): a model is only useful if it does better.
 
 \subsection*{4.2\quad How we compare models trained differently}
-All models use the same pairs, the same chronological split and the same test metric, but they differ in what they learn from (Table~\ref{tab:train}). The Transformer was trained on 20 and later on 270 objects, and its final version also on the validation weeks; the LLM on the 20 objects only; Chronos was pre-trained on other series and used zero-shot or adapted on the 20 objects. The number of trained parameters ranges from zero to 8.8\,M, and the Transformer averages 5 or 10 networks. We therefore follow four rules.
+The three models were not trained in the same way: on different numbers of objects and weeks, with zero to millions of trained parameters, and sometimes as an average of several networks (Table~\ref{tab:train}, Section~5). We therefore follow three rules.
 \begin{enumerate}\setlength{\itemsep}{0pt}
-\item \textbf{Like-for-like block.} The main comparison uses only models trained on \emph{the same data}: the 20 common objects, training block only. Results with more data are reported separately and never ranked against the others.
+\item \textbf{Like-for-like block.} The main comparison uses only models trained on \emph{the same data}: the 20 common objects, training block only. Results obtained with more data are reported separately and not ranked against the others.
 \item \textbf{Selection on validation only.} Every setting is chosen on the validation weeks; the test is used once per final model.
-\item \textbf{Run-to-run noise.} Where a model was trained several times, we give the mean $\pm$ standard deviation over seeds (LLM: 3 seeds), and check whether averaging several networks explains a difference.
-\item \textbf{Same information where possible.} The LLM v5 receives the same 40-TLE history and per-object scale $S$ as the Transformer, so a gap between them is due to the model and its objective, not to the inputs.
+\item \textbf{Run-to-run noise.} Where a model was trained several times, we give the mean $\pm$ standard deviation over random seeds, and check whether averaging several networks explains a difference.
 \end{enumerate}
-
-\begin{table}[h]
-\centering\footnotesize\setlength{\tabcolsep}{4pt}
-\caption{Training conditions of each model (cost on an NVIDIA T4). ``Avg.'': networks averaged. Inference per query: Transformer ensemble $\approx$ 16\,ms on CPU; Chronos small/base 182/429\,ms on GPU; LLM $\approx$ 13 generated tokens.}
-\label{tab:train}
-\begin{tabular}{llllll}
-\toprule
-Model & Parameters (trained) & Training data & Epochs & Avg. & Cost / epoch \\
-\midrule
-Transformer n$^\circ$3 & 163\,k (all) & 20 objects, training block & early stop & 5 & -- \\
-Transformer n$^\circ$12 (final) & 163\,k (all) & 270 objects, training + validation & 3 & 10 & 25\,s \\
-LLM v5 (Qwen2.5-0.5B + LoRA) & 494\,M (8.8\,M) & 20 objects, training block & 1 & 1 (3 seeds) & 48\,min \\
-Chronos small, zero-shot & 46\,M (0) & none (pre-training only) & -- & 1 & -- \\
-Chronos small, LoRA $r{=}64$ & 46\,M (LoRA) & 10\,\% of the 20-object training windows & 3 & 1 & 55\,s \\
-Chronos base, LoRA $r{=}64$ & 200\,M (LoRA) & 20 objects, training windows & 3 & 1 & 2\,174\,s \\
-\bottomrule
-\end{tabular}
-\end{table}
 
 % =====================================================================
 \modelhead{I}{Transformer trained from scratch}
@@ -133,6 +120,26 @@ Chronos base + LoRA, original pipeline & 71.16 & 2.07 & 71.13 & 0.35 & -- & $+14
 
 
 \subsection*{5.2\quad Why: inputs, objective and data}
+Table~\ref{tab:train} summarises how each model was trained.
+
+\begin{table}[h]
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\caption{Training conditions of each model (cost on an NVIDIA T4). ``Avg.'': networks averaged. Inference per query: Transformer ensemble $\approx$ 16\,ms on CPU; Chronos small/base 182/429\,ms on GPU; LLM $\approx$ 13 generated tokens.}
+\label{tab:train}
+\begin{tabular}{llllll}
+\toprule
+Model & Parameters (trained) & Training data & Epochs & Avg. & Cost / epoch \\
+\midrule
+Transformer n$^\circ$3 & 163\,k (all) & 20 objects, training block & early stop & 5 & -- \\
+Transformer n$^\circ$12 (final) & 163\,k (all) & 270 objects, training + validation & 3 & 10 & 25\,s \\
+LLM v5 (Qwen2.5-0.5B + LoRA) & 494\,M (8.8\,M) & 20 objects, training block & 1 & 1 (3 seeds) & 48\,min \\
+Chronos small, zero-shot & 46\,M (0) & none (pre-training only) & -- & 1 & -- \\
+Chronos small, LoRA $r{=}64$ & 46\,M (LoRA) & 10\,\% of the 20-object training windows & 3 & 1 & 55\,s \\
+Chronos base, LoRA $r{=}64$ & 200\,M (LoRA) & 20 objects, training windows & 3 & 1 & 2\,174\,s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 \textbf{The inputs matter most.} The one change that helped every model is a history long enough to see the Sun's 27-day rotation: 8 $\to$ 40 TLEs takes the Transformer from 61.9 to 48.5\km{}, and 5 $\to$ 40 TLEs gives the LLM its first real gain (62.14 $\to$ 60.31\km{}). Chronos sees 64 days but only one residual series at a time, without orbit, drag coefficient or per-object scale, and never beats SGP4.
 
 \textbf{Then the objective.} With identical inputs (40 TLEs and $S$), the Transformer regresses a smooth curve $a + b\tau + c\tau^2$ with a Huber loss, while the LLM is trained with cross-entropy on digits and gets no credit for an answer that is close in kilometres. This explains most of the 12\km{} gap. Pre-training does not compensate: the LLM trains 50 times more parameters than the Transformer on the same 24\,k examples, and Chronos fine-tuning even degrades the test (71.16\km{}).
@@ -148,5 +155,9 @@ Both pre-trained models halve the cross-track error (N 0.37 $\to$ 0.18--0.20\km{
 
 \subsection*{5.5\quad Conclusion}
 With identical training data, a small Transformer trained from scratch on the last 40 TLEs reduces the SGP4 error by 22\,\% on the 20 common objects (48.5 against 62.5\km{}); with more and more recent data it reaches 30\,\% (43.9\km{}), and 18\,\% on 270 objects, with gains that grow with the horizon. A fine-tuned 0.5\,B language model given the same information stays close to SGP4 ($60.9 \pm 1.5$\km{}), and Chronos zero-shot does not beat it (63.2\km{}), but the LLM's sampling spread reliably flags the cases where SGP4 will fail. For this problem, inputs and an objective chosen for the physics matter more than model size or pre-training. Next steps: several years of data, training the LLM on 270 objects and recent weeks, a loss that rewards closeness in kilometres, and combining the Transformer's prediction with the LLM's confidence score.
+
+\small
+\bibliographystyle{unsrt}
+\bibliography{refs}
 
 \end{document}

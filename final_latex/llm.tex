@@ -14,7 +14,7 @@ Only TLEs published up to $t_i$ appear. The answer is parsed and T multiplied ba
 
 % ---------------------------------------------------------------------
 \section{Model and fine-tuning}
-We use Qwen2.5-0.5B (Qwen Team, 2024), a pre-trained decoder-only Transformer (494\,M parameters, 24 layers, 14 attention heads, causal mask: each token only sees the previous ones). Its tokenizer splits numbers \emph{digit by digit} (``$-2016$'' $\to$ \texttt{-}, \texttt{2}, \texttt{0}, \texttt{1}, \texttt{6}), so the model writes an error one digit at a time. Rather than updating all weights, we use LoRA (Hu et al., 2022): every attention and feed-forward projection $W$ is frozen and a low-rank update is learned,
+We use Qwen2.5-0.5B~\cite{qwen2024}, a pre-trained decoder-only Transformer (494\,M parameters, 24 layers, 14 attention heads, causal mask: each token only sees the previous ones). Its tokenizer splits numbers \emph{digit by digit} (``$-2016$'' $\to$ \texttt{-}, \texttt{2}, \texttt{0}, \texttt{1}, \texttt{6}), so the model writes an error one digit at a time. Rather than updating all weights, we use LoRA~\cite{hu2022lora}: every attention and feed-forward projection $W$ is frozen and a low-rank update is learned,
 \begin{equation}
   W' = W + \tfrac{\alpha}{r}\, B A, \qquad A \in \mathbb R^{r\times d},\; B \in \mathbb R^{d\times r},\; r = 16,\; \alpha = 32,
 \end{equation}
@@ -44,7 +44,7 @@ which trains 8.8\,M parameters (1.75\,\%). $B$ starts at zero, so before trainin
 \end{figure}
 
 \subsection{Is fine-tuning needed?}
-\test{the same Qwen without any training (zero-shot).} This test was motivated by the fact that LLMs can forecast numeric series zero-shot (Gruver et al., 2023). Here 97\,\% of the answers cannot be read (= SGP4); after one epoch of fine-tuning none, and the cross-track error is halved (Table~\ref{llm:format}).
+\test{the same Qwen without any training (zero-shot).} This test was motivated by the fact that LLMs can forecast numeric series zero-shot~\cite{gruver2023}. Here 97\,\% of the answers cannot be read (= SGP4); after one epoch of fine-tuning none, and the cross-track error is halved (Table~\ref{llm:format}).
 
 % ---------------------------------------------------------------------
 \section{Format of the answer}
