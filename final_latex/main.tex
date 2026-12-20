@@ -10,7 +10,7 @@
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
-\usepackage[top=1.1cm,bottom=1.3cm,left=1.2cm,right=1.2cm]{geometry}
+\usepackage[top=0.9cm,bottom=1.1cm,left=1.1cm,right=1.1cm]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
 \usepackage{booktabs}
@@ -48,7 +48,7 @@
 \input{intro}
 
 % =====================================================================
-\section{Models and evaluation protocol}
+\section{Approach and evaluation protocol}
 % =====================================================================
 In this section we present the three models we tried and how we evaluate them. The idea is the same for all three: instead of predicting the orbit directly, we take SGP4~\cite{hoots1980,vallado2006} as it is and try to learn its error $\varepsilon$, so that we can subtract it afterwards. This idea of learning the error of a physical model was already used in earlier work on orbit prediction~\cite{peng2018}. All the models use the same TLE pairs from SpaceTrack-TimeSeries~\cite{spacetrackts} and the same split in time. We each worked on one model:
 
@@ -75,6 +75,7 @@ Our three models were not trained in the same way: they used different numbers o
 \end{enumerate}
 
 % =====================================================================
+\section{The three models}
 \subsection{Transformer trained from scratch}\label{sec:tr}
 \input{transformer}
 
@@ -92,7 +93,7 @@ Figure~\ref{fig:fair} and Table~\ref{tab:main} show the results on the test week
 
 \begin{figure}[h]
 \centering
-\includegraphics[width=0.82\linewidth]{figures/fig_fair.pdf}
+\includegraphics[width=0.74\linewidth]{figures/fig_fair.pdf}
 \caption{Test 3D RMSE on the 20 common objects. Top: same training data (error bar: standard deviation over three LLM seeds; dots: single runs). Bottom, faded: other training settings, not like-for-like. Dotted line: SGP4 alone. Green: Transformer; blue: LLM; orange: Chronos.}
 \label{fig:fair}
 \end{figure}
