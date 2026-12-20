@@ -18,10 +18,11 @@ We use Qwen2.5-0.5B~\cite{qwen2024}, a pre-trained decoder-only Transformer (494
 \begin{equation}
   W' = W + \tfrac{\alpha}{r}\, B A, \qquad A \in \mathbb R^{r\times d},\; B \in \mathbb R^{d\times r},\; r = 16,\; \alpha = 32,
 \end{equation}
-which trains 8.8\,M parameters (1.75\,\%). $B$ starts at zero, so before training the model is exactly the pre-trained Qwen. The loss is the cross-entropy on the answer tokens only (prompt tokens are masked), so the model learns to write the answer, not to repeat the prompt:
+which trains 8.8\,M parameters (1.75\,\%). $B$ starts at zero, so before training the model is exactly the pre-trained Qwen. A language model writes one token (here, one digit or symbol) at a time, and for each position it gives a probability to every possible next token. During training we show it the prompt followed by the correct answer, and at each position of the answer we look at the probability it gave to the correct token. The loss is minus the log of that probability, summed over the answer (cross-entropy):
 \begin{equation}
   L = -\sum_{k \in \text{answer}} \log p_\theta\!\left(y_k \mid \text{prompt},\, y_{<k}\right).
 \end{equation}
+If the model is sure of the right digit ($p \approx 1$) the term is close to 0; if it gives it a low probability, the term is large. We only count the answer tokens and ignore the prompt tokens (they are \emph{masked}): the prompt is the question, which is always given, so we only want to train the model to write the answer, not to learn to copy the prompt.
 
 \begin{figure}[h]
 \centering
