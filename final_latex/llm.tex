@@ -49,7 +49,7 @@ If the model is sure of the right digit ($p \approx 1$) the term is close to 0; 
 
 % ---------------------------------------------------------------------
 \subsubsection{Format of the answer}
-\test{two ways of writing the target: the error in whole metres (v1) or the error divided by $\Delta t^2$ (v2).} This test was motivated by the fact that the along-track error grows like $\Delta t^2$, so in metres the model must also guess \emph{how many digits} to write; divided by $\Delta t^2$, every horizon gives numbers of similar size. It brings no gain (Table~\ref{llm:format}): the prediction of T collapses towards a typical value. The cross-entropy treats a wrong first digit (thousands of metres) like a wrong last digit: the model learns \emph{digits}, not kilometres.
+\test{two ways of writing the target: the error in whole metres (v1) or the error divided by $\Delta t^2$ (v2).} This test was motivated by the fact that the along-track error grows like $\Delta t^2$, so in metres the size of the answer depends a lot on the horizon: the same object can have an error of 300\,m at 1 day and 15\,000\,m at 7 days ($7^2 = 49$ times more). The model must then also guess \emph{how many digits} to write, and one digit too many or too few is an error of a factor 10. Dividing by $\Delta t^2$ removes this effect: in the example, $300/1^2 = 300$ and $15\,000/7^2 \approx 306$, so every horizon gives numbers of similar size. It brings no gain (Table~\ref{llm:format}): the prediction of T collapses towards a typical value. The cross-entropy treats a wrong first digit (thousands of metres) like a wrong last digit: the model learns \emph{digits}, not kilometres.
 
 \begin{table}[h]
 \begin{minipage}[t]{0.47\linewidth}
